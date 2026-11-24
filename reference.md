@@ -20,6 +20,9 @@ JSON WEB TOKEN PROFILE FOR OAUTH ACCESS TOKEN, casi OK, falta mejorar verificaci
 this document describes how to encode access tokens in JWT format
 <https://datatracker.ietf.org/doc/html/rfc9068>
 
+!! System for Cross-domain Identity Management: Core Schema
+<https://datatracker.ietf.org/doc/html/rfc7643>
+
 TOKEN REVOCATION
 <https://datatracker.ietf.org/doc/html/rfc7009>
 
@@ -84,3 +87,14 @@ AUTH SERVER ISSUED INDENTIFCATOR
 
 RESOURCE INDICATORS
 <https://datatracker.ietf.org/doc/html/rfc8707>
+
+JWS
+<https://datatracker.ietf.org/doc/html/rfc7515>
+JWE
+<https://datatracker.ietf.org/doc/html/rfc7516>
+JWK
+<https://datatracker.ietf.org/doc/html/rfc7517>
+JWA
+<https://datatracker.ietf.org/doc/html/rfc7518>
+JWT
+<https://datatracker.ietf.org/doc/html/rfc7519>

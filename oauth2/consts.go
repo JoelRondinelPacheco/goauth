@@ -3,9 +3,11 @@ package oauth2
 import "fmt"
 
 type (
-	ClientType   string
-	ResponseType string
-	GrantType    string
+	ClientType              string
+	ResponseType            string
+	GrantType               string
+	ResponseMode            string
+	TokenEndpointAuthMethod string
 )
 
 const (
@@ -28,6 +30,19 @@ const (
 	GrantTypeSAML2Bearer       GrantType = "urn:ietf:params:oauth:grant-type:saml2-bearer"
 )
 
+const (
+	ResponseModeQuery    ResponseMode = "query"
+	ResponseModeFragment ResponseMode = "fragment"
+	ResponseModeFormPost ResponseMode = "form_post"
+)
+
+// TODO: check values
+const (
+	TokenEndpointAuthMethodNone              TokenEndpointAuthMethod = "none"
+	TokenEndpointAuthMethodClientSecretPost  TokenEndpointAuthMethod = "client_secret_post"
+	TokenEndpointAuthMethodClientSecretBasic TokenEndpointAuthMethod = "client_secret_basic"
+)
+
 // Parsers
 
 func ParseResponseType(value string) (ResponseType, error) {
@@ -38,5 +53,22 @@ func ParseResponseType(value string) (ResponseType, error) {
 		return responseType, nil
 	default:
 		return "", fmt.Errorf("invalid response_type %q", value)
+	}
+}
+
+func ParseGrantType(value string) (GrantType, error) {
+	grantType := GrantType(value)
+
+	switch grantType {
+	case GrantTypeAuthorizationCode,
+		GrantTypeImplicit,
+		GrantTypePassword,
+		GrantTypeClientCredentials,
+		GrantTypeRefreshToken,
+		GrantTypeJWTBearer,
+		GrantTypeSAML2Bearer:
+		return grantType, nil
+	default:
+		return "", fmt.Errorf("invalid grant type %q", value)
 	}
 }

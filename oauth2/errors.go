@@ -9,6 +9,6 @@ type ProtocolError struct {
 }
 
 func (e *ProtocolError) Error() string { return e.Code }
-func protocolError(code string) *ProtocolError {
+func ProtocolErrorCode(code string) *ProtocolError {
 	return &ProtocolError{Code: code, Status: http.StatusBadRequest}
 }
