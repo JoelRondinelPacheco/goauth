@@ -40,3 +40,20 @@ func ParseResponseType(value string) (ResponseType, error) {
 		return "", fmt.Errorf("invalid response_type %q", value)
 	}
 }
+
+func ParseGrantType(value string) (GrantType, error) {
+	grantType := GrantType(value)
+
+	switch grantType {
+	case GrantTypeAuthorizationCode,
+		GrantTypeImplicit,
+		GrantTypePassword,
+		GrantTypeClientCredentials,
+		GrantTypeRefreshToken,
+		GrantTypeJWTBearer,
+		GrantTypeSAML2Bearer:
+		return grantType, nil
+	default:
+		return "", fmt.Errorf("invalid grant type %q", value)
+	}
+}
