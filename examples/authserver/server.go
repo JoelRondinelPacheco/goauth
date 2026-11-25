@@ -32,6 +32,13 @@ func Run(cfg Config) (err error) {
 		server.TokenEndpoint.URL.String(),
 		TokenEndpointHandler(&server.TokenEndpoint),
 	)
+
+	if server.RegistrationEndpoint != nil {
+		mux.HandleFunc(
+			server.RegistrationEndpoint.URL().RawPath,
+			server.RegistrationEndpoint.Handler,
+		)
+	}
 	httpServer := &http.Server{
 		Addr:              cfg.HTTPAddr,
 		Handler:           mux,

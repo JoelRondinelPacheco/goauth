@@ -3,11 +3,12 @@ package oauth2
 import "fmt"
 
 type (
-	ClientType              string
-	ResponseType            string
-	GrantType               string
-	ResponseMode            string
-	TokenEndpointAuthMethod string
+	ClientType                  string
+	ResponseType                string
+	GrantType                   string
+	ResponseMode                string
+	TokenEndpointAuthMethod     string
+	ClientRegistrationErrorCode string
 )
 
 const (
@@ -41,6 +42,13 @@ const (
 	TokenEndpointAuthMethodNone              TokenEndpointAuthMethod = "none"
 	TokenEndpointAuthMethodClientSecretPost  TokenEndpointAuthMethod = "client_secret_post"
 	TokenEndpointAuthMethodClientSecretBasic TokenEndpointAuthMethod = "client_secret_basic"
+)
+
+const (
+	InvalidRedirectURI          ClientRegistrationErrorCode = "invalid_redirect_uri"
+	InvalidClientMetadata       ClientRegistrationErrorCode = "invalid_client_metadata"
+	InvalidSoftwareStatement    ClientRegistrationErrorCode = "invalid_software_statement"
+	UnapprovedSoftwareStatement ClientRegistrationErrorCode = "unapproved_software_statement"
 )
 
 // Parsers

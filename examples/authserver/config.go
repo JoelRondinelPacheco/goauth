@@ -8,28 +8,31 @@ import (
 	"goauth/oauth2"
 )
 
-type Config struct {
-	HTTPAddr   string
-	DBAddr     string
-	DBUser     string
-	DBPassword string
-	DBName     string
-}
-
 func AuthServer() (auth.AuthorizationServer, error) {
 	authCodeGrant := AuthorizationCodeGrantAuthRequest{}
 	implicitGrant := ImplicitGrantAuthRequest{}
 
 	authCodeGrantToken := AuthorizationCodeGranTypeTokenHandler{}
 
+	registrationEndpoint := ClientRegistration{}
+
 	builder := auth.NewAuthServerBuilder().
 		Issuer("todo example server").
 		AuthorizationEndpoint("todo valid auth endpoint").
 		ResponseTypeSupported(oauth2.ResponseTypeCode, &authCodeGrant).
 		ResponseTypeSupported(oauth2.ResponseTypeToken, &implicitGrant).
-		GrantTypeSupported(oauth2.GrantTypeAuthorizationCode, &authCodeGrantToken)
+		GrantTypeSupported(oauth2.GrantTypeAuthorizationCode, &authCodeGrantToken).
+		RegistrationEndpoint(&registrationEndpoint)
 
 	return builder.Build()
+}
+
+type Config struct {
+	HTTPAddr   string
+	DBAddr     string
+	DBUser     string
+	DBPassword string
+	DBName     string
 }
 
 func ConfigFromEnv() (Config, error) {

@@ -3,10 +3,19 @@ package auth
 
 import (
 	"fmt"
+	"net/http"
+	"net/url"
 
 	"goauth/oauth2"
 )
 
+type TokenEndpoint struct {
+	URL         url.URL
+	AuthMethods []oauth2.TokenEndpointAuthMethod
+	// Firma soportada para el token que usa el cliente para authenticarse, no del access token issued
+	AuthSigningAlgValues []string // Should support RS256
+	GrantTypes           map[oauth2.GrantType]GrantTypeHandler
+}
 type AuthorizationTypeHandler interface {
 	HandleAuthorizationType(r oauth2.AuthRequest) (oauth2.AuthorizationResponse, error)
 }
@@ -15,10 +24,17 @@ type GrantTypeHandler interface {
 	HandleGrantType(r oauth2.AccessTokenRequest) (oauth2.AccessTokenResponse, error)
 }
 
+type RegistrationEndpoint interface {
+	URL() url.URL
+	Handler(w http.ResponseWriter, r *http.Request)
+}
+
 type AuthorizationServer struct {
 	Issuer                string
 	AuthorizationEndpoint AuthorizationEndpoint
 	TokenEndpoint         TokenEndpoint
+	// JwksURI url.URL
+	RegistrationEndpoint RegistrationEndpoint
 }
 
 type AuthorizationServerBuilder struct {
@@ -27,6 +43,7 @@ type AuthorizationServerBuilder struct {
 	responseTypesSupported map[oauth2.ResponseType]AuthorizationTypeHandler
 	tokenEndpoint          string
 	grantTypesSupported    map[oauth2.GrantType]GrantTypeHandler
+	registrationEndpoint   RegistrationEndpoint
 }
 
 func NewAuthServerBuilder() *AuthorizationServerBuilder {
@@ -52,6 +69,11 @@ func (b *AuthorizationServerBuilder) ResponseTypeSupported(response oauth2.Respo
 
 func (b *AuthorizationServerBuilder) GrantTypeSupported(response oauth2.GrantType, handler GrantTypeHandler) *AuthorizationServerBuilder {
 	b.grantTypesSupported[response] = handler
+	return b
+}
+
+func (b *AuthorizationServerBuilder) RegistrationEndpoint(endpoint RegistrationEndpoint) *AuthorizationServerBuilder {
+	b.registrationEndpoint = endpoint
 	return b
 }
 

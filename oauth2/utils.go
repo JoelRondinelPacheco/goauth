@@ -17,12 +17,17 @@ func (v Values) Get(key string) string {
 }
 
 // https://www.rfc-editor.org/info/rfc6749/#section-3.1.2
-func ValidateRedirectURI(url url.URL) error {
-	if !url.IsAbs() {
-		return errors.New("redirect uri must be absolute")
+func ValidateRedirectURI(uri url.URL) error {
+	if !uri.IsAbs() {
+		return errors.New("redirect URI must be absolute")
 	}
-	if url.Fragment != "" {
-		return errors.New("redirect uri must not include fragment")
+
+	if uri.Fragment != "" || uri.RawFragment != "" {
+		return errors.New("redirect URI must not contain a fragment component")
+	}
+
+	if _, err := url.ParseQuery(uri.RawQuery); err != nil {
+		return fmt.Errorf("invalid redirect URI query component: %w", err)
 	}
 
 	return nil
