@@ -1,11 +1,16 @@
-package oauth2
+// Package oaut2jwt todo package description
+package oaut2jwt
 
 import (
 	"errors"
 	"time"
 )
 
-// TODO set actual types
+type JWTHeader interface {
+	Type() string
+	Algoritm() string
+}
+
 type JWTClaims interface {
 	Issuer() string
 	ExpiresAt() time.Time
@@ -40,6 +45,9 @@ type JWTClaims interface {
 	Groups() []string
 	Roles() []string
 	Entitlements() []string
+
+	// rfc7523
+	NotBefore() time.Time // may
 }
 
 // TODO

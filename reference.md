@@ -76,14 +76,11 @@ RESOURCE INDICATORS
 SYSTEM FOR CROSS DOMAIN IDENTITY MANAGER
 <https://datatracker.ietf.org/doc/html/rfc7643>
 
-JSON WEB SIGNATURE
-<https://datatracker.ietf.org/doc/html/rfc7515>
-
 AUTH SERVER ISSUED INDENTIFCATOR
 <https://datatracker.ietf.org/doc/html/rfc9207>
 
 !! AUTH SETUP AUTHENTICATION
-<https://www.rfc-editor.org/rfc/rfc9470.html>
+<https://datatracker.ietf.org/doc/html/rfc9470>
 
 RESOURCE INDICATORS
 <https://datatracker.ietf.org/doc/html/rfc8707>
