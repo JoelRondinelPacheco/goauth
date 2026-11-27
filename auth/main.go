@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/url"
 
+	"goauth/authgrant"
 	"goauth/oauth2"
 )
 
@@ -16,12 +17,19 @@ type TokenEndpoint struct {
 	AuthSigningAlgValues []string // Should support RS256
 	GrantTypes           map[oauth2.GrantType]GrantTypeHandler
 }
+
+type AuthorizationEndpoint struct {
+	URL url.URL // TODO validaciones
+	// TODO: response type esta relacione a grant types, verificar
+	ResponseTypes map[string]AuthorizationTypeHandler
+	ResponseModes []oauth2.ResponseMode
+}
 type AuthorizationTypeHandler interface {
-	HandleAuthorizationType(r oauth2.AuthRequest) (oauth2.AuthorizationResponse, error)
+	HandleAuthorizationType(r authgrant.Request) (authgrant.AuthorizationResult, error)
 }
 
 type GrantTypeHandler interface {
-	HandleGrantType(r oauth2.AccessTokenRequest) (oauth2.AccessTokenResponse, error)
+	HandleGrantType(r url.Values) (authgrant.AccessTokenResponse, error)
 }
 
 type RegistrationEndpoint interface {

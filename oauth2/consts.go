@@ -22,13 +22,13 @@ const (
 )
 
 const (
-	GrantTypeAuthorizationCode GrantType = "authorization_code"
-	GrantTypeImplicit          GrantType = "implicit"
-	GrantTypePassword          GrantType = "password"
-	GrantTypeClientCredentials GrantType = "client_credentials"
-	GrantTypeRefreshToken      GrantType = "refresh_token"
-	GrantTypeJWTBearer         GrantType = "urn:ietf:params:oauth:grant-type:jwt-bearer"
-	GrantTypeSAML2Bearer       GrantType = "urn:ietf:params:oauth:grant-type:saml2-bearer"
+	GrantTypeAuthorizationCode = "authorization_code"
+	GrantTypeImplicit          = "implicit"
+	GrantTypePassword          = "password"
+	GrantTypeClientCredentials = "client_credentials"
+	GrantTypeRefreshToken      = "refresh_token"
+	GrantTypeJWTBearer         = "urn:ietf:params:oauth:grant-type:jwt-bearer"
+	GrantTypeSAML2Bearer       = "urn:ietf:params:oauth:grant-type:saml2-bearer"
 )
 
 const (

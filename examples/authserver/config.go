@@ -13,6 +13,7 @@ func AuthServer() (auth.AuthorizationServer, error) {
 	implicitGrant := ImplicitGrantAuthRequest{}
 
 	authCodeGrantToken := AuthorizationCodeGranTypeTokenHandler{}
+	resOwnerCredentialsGrantToken := ResourceOwnerPasswordGranTypeTokenHandler{}
 
 	registrationEndpoint := ClientRegistration{}
 
@@ -22,6 +23,7 @@ func AuthServer() (auth.AuthorizationServer, error) {
 		ResponseTypeSupported(oauth2.ResponseTypeCode, &authCodeGrant).
 		ResponseTypeSupported(oauth2.ResponseTypeToken, &implicitGrant).
 		GrantTypeSupported(oauth2.GrantTypeAuthorizationCode, &authCodeGrantToken).
+		GrantTypeSupported(oauth2.GrantTypePassword, &resOwnerCredentialsGrantToken).
 		RegistrationEndpoint(&registrationEndpoint)
 
 	return builder.Build()

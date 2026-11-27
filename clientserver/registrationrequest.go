@@ -9,6 +9,7 @@ import (
 	"goauth/oauth2"
 )
 
+// TODO: move to package?
 type ClientRegistrationRequest interface {
 	RedirectURIs() []url.URL
 	TokenEndpointAuthMethod() string
