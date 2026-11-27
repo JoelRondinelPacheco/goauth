@@ -31,21 +31,6 @@ func TokenEndpointHandler(endpoint *auth.TokenEndpoint) http.HandlerFunc {
 	}
 }
 
-type AuthorizationCodeGranTypeTokenHandler struct{}
-
-func (h *AuthorizationCodeGranTypeTokenHandler) HandleGrantType(r url.Values) (res authgrant.AccessTokenResponse, err error) {
-	// TODO: verify auth type, query code, create tor authgrant.TokenRequest
-	var tokenReq authgrant.CodeTokenRequest
-	if tokenReq, err = authgrant.DecodeCodeTokenRequest(r); err != nil {
-		return
-	}
-
-	tokenReq.ClientID()
-	return
-}
-
-var _ auth.GrantTypeHandler = (*AuthorizationCodeGranTypeTokenHandler)(nil)
-
 type ResourceOwnerPasswordGranTypeTokenHandler struct{}
 
 func (h *ResourceOwnerPasswordGranTypeTokenHandler) HandleGrantType(r url.Values) (res authgrant.AccessTokenResponse, err error) {

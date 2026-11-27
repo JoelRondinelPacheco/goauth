@@ -31,18 +31,3 @@ func AuthorizationEndpointHandler(endpoint *auth.AuthorizationEndpoint) http.Han
 		// TODO reutnr/redirect based on resposne type
 	}
 }
-
-// Response type handlers supported by the server
-type AuthorizationCodeGrantAuthRequest struct{}
-
-func (h *AuthorizationCodeGrantAuthRequest) HandleAuthorizationType(request authgrant.Request) (res authgrant.AuthorizationResult, err error) {
-	// TODO Handle auth code permision
-	return
-}
-
-type ImplicitGrantAuthRequest struct{}
-
-func (h *ImplicitGrantAuthRequest) HandleAuthorizationType(request authgrant.Request) (res authgrant.AuthorizationResult, err error) {
-	// TODO Handle token code permision
-	return
-}

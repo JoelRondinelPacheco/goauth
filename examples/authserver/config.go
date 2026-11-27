@@ -5,14 +5,14 @@ import (
 	"os"
 
 	"goauth/auth"
+	"goauth/examples/authserver/grants"
 	"goauth/oauth2"
 )
 
 func AuthServer() (auth.AuthorizationServer, error) {
-	authCodeGrant := AuthorizationCodeGrantAuthRequest{}
-	implicitGrant := ImplicitGrantAuthRequest{}
+	implicitGrant := grants.ImplicitAuthorizationGrant{}
+	codeGrant := grants.AuthorizationCodeGrant{} // TODO: config db, dependencies etc
 
-	authCodeGrantToken := AuthorizationCodeGranTypeTokenHandler{}
 	resOwnerCredentialsGrantToken := ResourceOwnerPasswordGranTypeTokenHandler{}
 
 	registrationEndpoint := ClientRegistration{}
@@ -20,9 +20,9 @@ func AuthServer() (auth.AuthorizationServer, error) {
 	builder := auth.NewAuthServerBuilder().
 		Issuer("todo example server").
 		AuthorizationEndpoint("todo valid auth endpoint").
-		ResponseTypeSupported(oauth2.ResponseTypeCode, &authCodeGrant).
+		ResponseTypeSupported(oauth2.ResponseTypeCode, &codeGrant).
 		ResponseTypeSupported(oauth2.ResponseTypeToken, &implicitGrant).
-		GrantTypeSupported(oauth2.GrantTypeAuthorizationCode, &authCodeGrantToken).
+		GrantTypeSupported(oauth2.GrantTypeAuthorizationCode, &codeGrant).
 		GrantTypeSupported(oauth2.GrantTypePassword, &resOwnerCredentialsGrantToken).
 		RegistrationEndpoint(&registrationEndpoint)
 
