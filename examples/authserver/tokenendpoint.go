@@ -2,46 +2,39 @@ package authserver
 
 import (
 	"net/http"
-	"net/url"
 
 	"goauth/auth"
 	"goauth/authgrant"
+	"goauth/client"
 	"goauth/oauth2"
 )
 
-func TokenEndpointHandler(endpoint *auth.TokenEndpoint) http.HandlerFunc {
+func TokenEndpointHandler(server *auth.AuthorizationServer) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		var err error
-		var request url.Values
-		var response authgrant.AccessTokenResponse
-		if request, err = authgrant.DecodeTokenRequest(r); err != nil {
+		request, protocolErr := authgrant.DecodeTokenRequest(r)
+		if protocolErr != nil {
 			return
 		}
-		handler, ok := endpoint.GrantTypes[oauth2.GrantType(request.Get("grant_type"))]
+		if protocolErr := oauth2.ValidateParameters(request, "grant_type"); protocolErr != nil {
+			return
+		}
+		identity, err := server.AuthenticateClient(r.Context(), client.AuthenticationRequest{
+			Authorization: r.Header.Values("Authorization"),
+			Parameters:    request,
+		})
+		if err != nil {
+			return
+		}
+		handler, ok := server.TokenEndpoint.GrantTypes[oauth2.GrantType(request.Get("grant_type"))]
 		if !ok {
 			return
 		}
-
-		if response, err = handler.HandleGrantType(request); err != nil {
+		response, err := handler.HandleGrantType(request, identity)
+		if err != nil {
 			return
 		}
-		response.AcessToken()
-
-		// TODO handle return
+		if response == nil {
+			return
+		}
 	}
 }
-
-type ResourceOwnerPasswordGranTypeTokenHandler struct{}
-
-func (h *ResourceOwnerPasswordGranTypeTokenHandler) HandleGrantType(r url.Values) (res authgrant.AccessTokenResponse, err error) {
-	var tokenReq authgrant.ResourceOwnerTokenRequest
-	if tokenReq, err = authgrant.DecodeResourceOwnerTokenRequest(r); err != nil {
-		return
-	}
-
-	tokenReq.Password()
-
-	return
-}
-
-var _ auth.GrantTypeHandler = (*ResourceOwnerPasswordGranTypeTokenHandler)(nil)

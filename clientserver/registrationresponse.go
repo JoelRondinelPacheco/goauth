@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"goauth/client"
 	"goauth/oauth2"
 )
 
@@ -136,7 +137,7 @@ func DecodeClientRegistrationResponse(
 		return nil, errors.New("expected JSON object")
 	}
 
-	var raw oauth2.ClientRegistrationResponse
+	var raw client.ClientRegistrationResponse
 	if err := json.Unmarshal(data, &raw); err != nil {
 		return nil, err
 	}
@@ -160,7 +161,7 @@ func DecodeClientRegistrationResponse(
 }
 
 func newRegisteredClient(
-	raw oauth2.ClientRegistrationResponse,
+	raw client.ClientRegistrationResponse,
 	present map[string]bool,
 ) (c *registeredClient, err error) {
 	c = &registeredClient{
@@ -281,14 +282,14 @@ func (c *registeredClient) validate() error {
 		return errors.New("invalid client_secret_expires_at")
 	}
 
-	if err := oauth2.ValidateGrantAndResponseTypes(
+	if err := client.ValidateGrantAndResponseTypes(
 		c.grantTypes,
 		c.responseTypes,
 	); err != nil {
 		return err
 	}
 
-	if err := oauth2.ValidateRequiredRedirectURIs(
+	if err := client.ValidateRequiredRedirectURIs(
 		c.grantTypes,
 		c.redirectURIs,
 	); err != nil {

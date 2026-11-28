@@ -24,21 +24,19 @@ func Run(cfg Config) (err error) {
 
 	// TODO: check if auth endpoint exists
 	mux.HandleFunc(
-		server.AuthorizationEndpoint.URL.String(), // TODO :read path
+		server.AuthorizationEndpoint.URL.Path,
 		AuthorizationEndpointHandler(&server.AuthorizationEndpoint),
 	)
 
 	mux.HandleFunc(
-		server.TokenEndpoint.URL.String(),
-		TokenEndpointHandler(&server.TokenEndpoint),
+		server.TokenEndpoint.URL.Path,
+		TokenEndpointHandler(&server),
+	)
+	mux.HandleFunc(
+		server.RegistrationEndpoint.URL().Path,
+		server.RegistrationEndpoint.Handler,
 	)
 
-	if server.RegistrationEndpoint != nil {
-		mux.HandleFunc(
-			server.RegistrationEndpoint.URL().RawPath,
-			server.RegistrationEndpoint.Handler,
-		)
-	}
 	httpServer := &http.Server{
 		Addr:              cfg.HTTPAddr,
 		Handler:           mux,

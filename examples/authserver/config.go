@@ -3,28 +3,45 @@ package authserver
 import (
 	"fmt"
 	"os"
+	"time"
 
 	"goauth/auth"
+	"goauth/client"
 	"goauth/examples/authserver/grants"
+	"goauth/examples/authserver/registration"
 	"goauth/oauth2"
 )
 
 func AuthServer() (auth.AuthorizationServer, error) {
 	implicitGrant := grants.ImplicitAuthorizationGrant{}
-	codeGrant := grants.AuthorizationCodeGrant{} // TODO: config db, dependencies etc
+	codeGrant := grants.AuthorizationCodeGrant{
+		CodeLifetime: 5 * time.Minute,
+	}
+	passwordGrant := grants.ResourceOwnerPasswordGrant{}
+	clientCredentialsGrant := grants.ClientCredentialsGrant{}
+	refreshTokenGrant := grants.RefreshTokenGrant{}
+	jwtBearerGrant := grants.JWTBearerGrant{}
 
-	resOwnerCredentialsGrantToken := ResourceOwnerPasswordGranTypeTokenHandler{}
-
-	registrationEndpoint := ClientRegistration{}
+	authentication := client.AuthenticationService{
+		Clients: &ClientStore{},
+		Methods: map[oauth2.TokenEndpointAuthMethod]client.Authenticator{
+			oauth2.TokenEndpointAuthMethodClientSecretBasic: &BasicAuthenticator{},
+		},
+	}
 
 	builder := auth.NewAuthServerBuilder().
-		Issuer("todo example server").
-		AuthorizationEndpoint("todo valid auth endpoint").
+		Issuer("https://auth.example.com").
+		AuthorizationEndpoint("https://auth.example.com/authorize").
+		TokenEndpoint("https://auth.example.com/token").
+		ClientAuthentication(authentication).
 		ResponseTypeSupported(oauth2.ResponseTypeCode, &codeGrant).
 		ResponseTypeSupported(oauth2.ResponseTypeToken, &implicitGrant).
 		GrantTypeSupported(oauth2.GrantTypeAuthorizationCode, &codeGrant).
-		GrantTypeSupported(oauth2.GrantTypePassword, &resOwnerCredentialsGrantToken).
-		RegistrationEndpoint(&registrationEndpoint)
+		GrantTypeSupported(oauth2.GrantTypePassword, &passwordGrant).
+		GrantTypeSupported(oauth2.GrantTypeClientCredentials, &clientCredentialsGrant).
+		GrantTypeSupported(oauth2.GrantTypeRefreshToken, &refreshTokenGrant).
+		GrantTypeSupported(oauth2.GrantTypeJWTBearer, &jwtBearerGrant).
+		RegistrationEndpoint(&registration.Endpoint{})
 
 	return builder.Build()
 }

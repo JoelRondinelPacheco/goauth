@@ -1,10 +1,12 @@
-package oauth2
+package client
 
 import (
 	"encoding/json"
 	"errors"
 	"net/url"
 	"slices"
+
+	"goauth/oauth2"
 )
 
 type ClientMetadata struct {
@@ -34,6 +36,7 @@ type ClientRegistrationResponse struct {
 	ClientSecret          string `json:"client_secret,omitempty"`
 	ClientIDIssuedAt      int64  `json:"client_id_issued_at,omitempty"`
 	ClientSecretExpiresAt *int64 `json:"client_secret_expires_at,omitempty"`
+	SoftwareStatement     string `json:"software_statement,omitempty"`
 }
 
 type ClientRegistrationRequest struct {
@@ -45,11 +48,11 @@ func ValidateGrantAndResponseTypes(
 	grantTypes []string,
 	responseTypes []string,
 ) error {
-	hasAuthorizationCode := slices.Contains(grantTypes, string(GrantTypeAuthorizationCode))
-	hasImplicit := slices.Contains(grantTypes, string(GrantTypeImplicit))
+	hasAuthorizationCode := slices.Contains(grantTypes, string(oauth2.GrantTypeAuthorizationCode))
+	hasImplicit := slices.Contains(grantTypes, string(oauth2.GrantTypeImplicit))
 
-	hasCode := slices.Contains(responseTypes, string(ResponseTypeCode))
-	hasToken := slices.Contains(responseTypes, string(ResponseTypeToken))
+	hasCode := slices.Contains(responseTypes, string(oauth2.ResponseTypeCode))
+	hasToken := slices.Contains(responseTypes, string(oauth2.ResponseTypeToken))
 
 	if hasAuthorizationCode != hasCode {
 		return errors.New(
@@ -66,23 +69,6 @@ func ValidateGrantAndResponseTypes(
 	return nil
 }
 
-func ValidateRequiredRedirectURIs(
-	grantTypes []string,
-	redirectURIs []url.URL,
-) error {
-	requiresRedirection :=
-		slices.Contains(grantTypes, string(GrantTypeAuthorizationCode)) ||
-			slices.Contains(grantTypes, string(GrantTypeImplicit))
-
-	if requiresRedirection && len(redirectURIs) == 0 {
-		return errors.New(
-			"redirect_uris is required for redirect-based grant types",
-		)
-	}
-
-	return nil
-}
-
 func ValidateJwks(jwksURI url.URL, jwks json.RawMessage) error {
 	if jwksURI.String() != "" && jwks != nil {
 		return errors.New("jwks and jwks_uri are mutually exclusive")
@@ -92,8 +78,8 @@ func ValidateJwks(jwksURI url.URL, jwks json.RawMessage) error {
 }
 
 type ClientRegistrationError struct {
-	Code        ClientRegistrationErrorCode `json:"error"`
-	Description string                      `json:"error_description,omitempty"`
+	Code        oauth2.ClientRegistrationErrorCode `json:"error"`
+	Description string                             `json:"error_description,omitempty"`
 }
 
 var _ error = (*ClientRegistrationError)(nil)
@@ -107,7 +93,7 @@ func (e *ClientRegistrationError) Error() string {
 }
 
 func NewClientRegistrationError(
-	code ClientRegistrationErrorCode,
+	code oauth2.ClientRegistrationErrorCode,
 	description string,
 ) *ClientRegistrationError {
 	return &ClientRegistrationError{

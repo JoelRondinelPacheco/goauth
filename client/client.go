@@ -1,16 +1,18 @@
-package auth
+package client
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/url"
+	"slices"
 	"time"
 
 	"goauth/oauth2"
 )
 
-type ClientMetadata struct {
+type Metadata struct {
 	RedirectURIs            []url.URL
 	TokenEndpointAuthMethod string
 	GrantTypes              []string
@@ -30,21 +32,21 @@ type ClientMetadata struct {
 	SoftwareVersion string
 }
 
-type ClientRegistration struct {
-	ClientMetadata
+type Registration struct {
+	Metadata
 	SoftwareStatement string // TODO create type
 }
 
-type RegisteredClient struct {
+type Registered struct {
 	ClientID              string
 	ClientSecretHash      string
 	ClientIDIssuedAt      time.Time
 	ClientSecretExpiresAt time.Time
 
-	Metadata ClientMetadata
+	Metadata Metadata
 }
 
-func (r *ClientRegistration) ApplyDefaults() {
+func (r *Registration) ApplyDefaults() {
 	if r.TokenEndpointAuthMethod == "" {
 		r.TokenEndpointAuthMethod = string(oauth2.TokenEndpointAuthMethodClientSecretBasic)
 	}
@@ -59,29 +61,29 @@ func (r *ClientRegistration) ApplyDefaults() {
 }
 
 // Auth servers should perform specific validations
-func (r *ClientRegistration) Validate() error {
-	if err := oauth2.ValidateGrantAndResponseTypes(
+func (r *Registration) Validate() error {
+	if err := ValidateGrantAndResponseTypes(
 		r.GrantTypes,
 		r.ResponseTypes,
 	); err != nil {
 		return err
 	}
 
-	if err := oauth2.ValidateRequiredRedirectURIs(
+	if err := ValidateRequiredRedirectURIs(
 		r.GrantTypes,
 		r.RedirectURIs,
 	); err != nil {
 		return err
 	}
 
-	if err := oauth2.ValidateJwks(r.JwksURI, r.Jwks); err != nil {
+	if err := ValidateJwks(r.JwksURI, r.Jwks); err != nil {
 		return err
 	}
 
 	return nil
 }
 
-func ParseClientMetadata(raw oauth2.ClientMetadata) (res ClientMetadata, err error) {
+func ParseMetadata(raw ClientMetadata) (res Metadata, err error) {
 	res.TokenEndpointAuthMethod = raw.TokenEndpointAuthMethod
 	res.GrantTypes = raw.GrantTypes
 	res.ResponseTypes = raw.ResponseTypes
@@ -150,14 +152,14 @@ func ParseClientMetadata(raw oauth2.ClientMetadata) (res ClientMetadata, err err
 	return res, nil
 }
 
-func NewClientRegistration(body io.Reader) (res ClientRegistration, err error) {
-	var req oauth2.ClientRegistrationRequest
+func NewRegistration(body io.Reader) (res Registration, err error) {
+	var req ClientRegistrationRequest
 
 	if err = json.NewDecoder(body).Decode(&req); err != nil {
 		return
 	}
 
-	if res.ClientMetadata, err = ParseClientMetadata(req.ClientMetadata); err != nil {
+	if res.Metadata, err = ParseMetadata(req.ClientMetadata); err != nil {
 		return
 	}
 
@@ -166,7 +168,7 @@ func NewClientRegistration(body io.Reader) (res ClientRegistration, err error) {
 	return res, nil
 }
 
-func (m ClientMetadata) ToDTO() oauth2.ClientMetadata {
+func (m Metadata) ToDTO() ClientMetadata {
 	var redirectURIs []string
 
 	if m.RedirectURIs != nil {
@@ -177,7 +179,7 @@ func (m ClientMetadata) ToDTO() oauth2.ClientMetadata {
 		}
 	}
 
-	return oauth2.ClientMetadata{
+	return ClientMetadata{
 		RedirectURIs:            redirectURIs,
 		TokenEndpointAuthMethod: m.TokenEndpointAuthMethod,
 		GrantTypes:              m.GrantTypes,
@@ -198,10 +200,10 @@ func (m ClientMetadata) ToDTO() oauth2.ClientMetadata {
 	}
 }
 
-func (c RegisteredClient) ToClientRegistrationResponseDTO(
+func (c Registered) ToRegistrationResponseDTO(
 	clientSecret string,
-) oauth2.ClientRegistrationResponse {
-	res := oauth2.ClientRegistrationResponse{
+) ClientRegistrationResponse {
+	res := ClientRegistrationResponse{
 		ClientMetadata: c.Metadata.ToDTO(),
 		ClientID:       c.ClientID,
 		ClientSecret:   clientSecret,
@@ -222,4 +224,21 @@ func (c RegisteredClient) ToClientRegistrationResponseDTO(
 	}
 
 	return res
+}
+
+func ValidateRequiredRedirectURIs(
+	grantTypes []string,
+	redirectURIs []url.URL,
+) error {
+	requiresRedirection :=
+		slices.Contains(grantTypes, string(oauth2.GrantTypeAuthorizationCode)) ||
+			slices.Contains(grantTypes, string(oauth2.GrantTypeImplicit))
+
+	if requiresRedirection && len(redirectURIs) == 0 {
+		return errors.New(
+			"redirect_uris is required for redirect-based grant types",
+		)
+	}
+
+	return nil
 }

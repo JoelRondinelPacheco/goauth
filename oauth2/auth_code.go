@@ -14,7 +14,7 @@ type AuthorizationCode interface {
 	ExpiresAt() time.Time
 	// TODO: add leeway
 	Consumed() bool
-	MarkConsumed() error
+	MarkConsumed() error // TODO check how to handle consumed
 }
 
 type authorizationCode struct {
@@ -83,6 +83,11 @@ func NewAuthCodeBuilder() *AuthCodeBuilder {
 	return &AuthCodeBuilder{}
 }
 
+func (b *AuthCodeBuilder) ClientID(id string) *AuthCodeBuilder {
+	b.clientID = id
+	return b
+}
+
 func (b *AuthCodeBuilder) RedirectURI(uri url.URL) *AuthCodeBuilder {
 	b.redirectionURI = uri
 	return b
@@ -113,6 +118,8 @@ func (b *AuthCodeBuilder) Consumed(consumed bool) *AuthCodeBuilder {
 	return b
 }
 
+// TODO: add builder for "new" auth code? i.e. consumed false
+// TODO: return procotlerr?
 func (b *AuthCodeBuilder) Build() (AuthorizationCode, error) {
 	if b.responseType != ResponseTypeCode || b.clientID == "" || b.code == "" || b.expiresAt.IsZero() {
 		return nil, fmt.Errorf("incomplete authorization code")

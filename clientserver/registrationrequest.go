@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"slices"
 
+	"goauth/client"
 	"goauth/oauth2"
 )
 
@@ -212,8 +213,8 @@ func EncodeClientRegistrationRequest(
 	writer io.Writer,
 	request ClientRegistrationRequest,
 ) error {
-	raw := oauth2.ClientRegistrationRequest{
-		ClientMetadata: oauth2.ClientMetadata{
+	raw := client.ClientRegistrationRequest{
+		ClientMetadata: client.ClientMetadata{
 			RedirectURIs:            encodeURIs(request.RedirectURIs()),
 			TokenEndpointAuthMethod: request.TokenEndpointAuthMethod(),
 			GrantTypes:              request.GrantTypes(),

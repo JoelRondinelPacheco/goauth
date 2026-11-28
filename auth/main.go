@@ -5,8 +5,10 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 
 	"goauth/authgrant"
+	"goauth/client"
 	"goauth/oauth2"
 )
 
@@ -29,7 +31,7 @@ type AuthorizationTypeHandler interface {
 }
 
 type GrantTypeHandler interface {
-	HandleGrantType(r url.Values) (authgrant.AccessTokenResponse, error)
+	HandleGrantType(r url.Values, identity client.Identity) (authgrant.AccessTokenResponse, error)
 }
 
 type RegistrationEndpoint interface {
@@ -41,6 +43,7 @@ type AuthorizationServer struct {
 	Issuer                string
 	AuthorizationEndpoint AuthorizationEndpoint
 	TokenEndpoint         TokenEndpoint
+	ClientAuthentication  client.AuthenticationService
 	// JwksURI url.URL
 	RegistrationEndpoint RegistrationEndpoint
 }
@@ -52,11 +55,13 @@ type AuthorizationServerBuilder struct {
 	tokenEndpoint          string
 	grantTypesSupported    map[oauth2.GrantType]GrantTypeHandler
 	registrationEndpoint   RegistrationEndpoint
+	clientAuthentication   client.AuthenticationService
 }
 
 func NewAuthServerBuilder() *AuthorizationServerBuilder {
 	return &AuthorizationServerBuilder{
 		responseTypesSupported: make(map[oauth2.ResponseType]AuthorizationTypeHandler),
+		grantTypesSupported:    make(map[oauth2.GrantType]GrantTypeHandler),
 	}
 }
 
@@ -67,6 +72,16 @@ func (b *AuthorizationServerBuilder) Issuer(issuer string) *AuthorizationServerB
 
 func (b *AuthorizationServerBuilder) AuthorizationEndpoint(authEndpointr string) *AuthorizationServerBuilder {
 	b.authorizationEndpoint = authEndpointr
+	return b
+}
+
+func (b *AuthorizationServerBuilder) TokenEndpoint(endpoint string) *AuthorizationServerBuilder {
+	b.tokenEndpoint = endpoint
+	return b
+}
+
+func (b *AuthorizationServerBuilder) ClientAuthentication(service client.AuthenticationService) *AuthorizationServerBuilder {
+	b.clientAuthentication = service
 	return b
 }
 
@@ -112,6 +127,39 @@ func (b *AuthorizationServerBuilder) Build() (res AuthorizationServer, err error
 		return
 	}
 
-	// TODO Check and complete builder validations
+	var authorizationURL, tokenURL *url.URL
+	if authorizationURL, err = url.Parse(b.authorizationEndpoint); err != nil {
+		return
+	}
+	if tokenURL, err = url.Parse(b.tokenEndpoint); err != nil {
+		return
+	}
+
+	responseTypes := make(map[string]AuthorizationTypeHandler, len(b.responseTypesSupported))
+	for responseType, handler := range b.responseTypesSupported {
+		responseTypes[string(responseType)] = handler
+	}
+
+	authMethods := make([]oauth2.TokenEndpointAuthMethod, 0, len(b.clientAuthentication.Methods))
+	for method := range b.clientAuthentication.Methods {
+		authMethods = append(authMethods, method)
+	}
+	slices.Sort(authMethods)
+
+	res = AuthorizationServer{
+		Issuer: b.issuer,
+		AuthorizationEndpoint: AuthorizationEndpoint{
+			URL:           *authorizationURL,
+			ResponseTypes: responseTypes,
+		},
+		TokenEndpoint: TokenEndpoint{
+			URL:         *tokenURL,
+			AuthMethods: authMethods,
+			GrantTypes:  b.grantTypesSupported,
+		},
+		ClientAuthentication: b.clientAuthentication,
+		RegistrationEndpoint: b.registrationEndpoint,
+	}
+
 	return
 }
