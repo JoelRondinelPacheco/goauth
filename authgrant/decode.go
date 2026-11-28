@@ -4,14 +4,12 @@ import (
 	"mime"
 	"net/http"
 	"net/url"
-	"regexp"
 	"strings"
-	"unicode/utf8"
 
 	"goauth/oauth2"
 )
 
-func DecodeAuthorizationRequest(r *http.Request) (Request, error) {
+func DecodeAuthorizationRequest(r *http.Request) (Request, *oauth2.ProtocolError) {
 	// TODO: MUST support Get, and May support POST, validations -> in auth serverver config
 	if r.Method == http.MethodPost {
 		if err := requireFormContentType(r); err != nil {
@@ -19,23 +17,23 @@ func DecodeAuthorizationRequest(r *http.Request) (Request, error) {
 		}
 	}
 	if err := r.ParseForm(); err != nil {
-		return nil, decodeError(ErrorInvalidRequest, "malformed authorization parameters")
+		return nil, &oauth2.ProtocolError{Code: oauth2.ErrorInvalidRequest, Description: "malformed authorization parameters"}
 	}
 	values := r.Form
-	if err := validateParameters(values, "response_type", "client_id"); err != nil {
+	if err := oauth2.ValidateParameters(values, "response_type", "client_id"); err != nil {
 		return nil, err
 	}
 	responseType := values.Get("response_type")
 	switch oauth2.ResponseType(responseType) {
 	case oauth2.ResponseTypeCode, oauth2.ResponseTypeToken:
 	default:
-		return nil, decodeError(ErrorUnsupportedResponseType, "unsupported response_type")
+		return nil, &oauth2.ProtocolError{Code: oauth2.ErrorUnsupportedResponseType, Description: "unsupported response_type"}
 	}
 	redirectURI, err := decodeRedirectURI(values)
 	if err != nil {
 		return nil, err
 	}
-	scope, err := decodeScope(values.Get("scope"))
+	scope, err := oauth2.DecodeScope(values.Get("scope"))
 	if err != nil {
 		return nil, err
 	}
@@ -48,30 +46,30 @@ func DecodeAuthorizationRequest(r *http.Request) (Request, error) {
 	}, nil
 }
 
-func DecodeTokenRequest(r *http.Request) (url.Values, error) {
+func DecodeTokenRequest(r *http.Request) (url.Values, *oauth2.ProtocolError) {
 	if r.Method != http.MethodPost {
-		return nil, decodeError(ErrorInvalidRequest, "token requests require POST")
+		return nil, &oauth2.ProtocolError{Code: oauth2.ErrorInvalidRequest, Description: "token requests require POST"}
 	}
 	if err := requireFormContentType(r); err != nil {
 		return nil, err
 	}
 	if err := r.ParseForm(); err != nil {
-		return nil, decodeError(ErrorInvalidRequest, "malformed token parameters")
+		return nil, &oauth2.ProtocolError{Code: oauth2.ErrorInvalidRequest, Description: "malformed token parameters"}
 	}
 	return r.PostForm, nil
 }
 
-func validateTokenGrant(values url.Values, grantType string, required ...string) error {
-	if err := validateParameters(values, required...); err != nil {
+func validateTokenGrant(values url.Values, grantType string, required ...string) *oauth2.ProtocolError {
+	if err := oauth2.ValidateParameters(values, required...); err != nil {
 		return err
 	}
 	if values.Get("grant_type") != grantType {
-		return decodeError(ErrorInvalidRequest, "expected grant_type "+grantType)
+		return &oauth2.ProtocolError{Code: oauth2.ErrorInvalidRequest, Description: "expected grant_type " + grantType}
 	}
 	return nil
 }
 
-func DecodeCodeTokenRequest(values url.Values) (CodeTokenRequest, error) {
+func DecodeCodeTokenRequest(values url.Values) (CodeTokenRequest, *oauth2.ProtocolError) {
 	if err := validateTokenGrant(values, oauth2.GrantTypeAuthorizationCode, "grant_type", "code"); err != nil {
 		return nil, err
 	}
@@ -86,11 +84,11 @@ func DecodeCodeTokenRequest(values url.Values) (CodeTokenRequest, error) {
 	}, nil
 }
 
-func DecodeResourceOwnerTokenRequest(values url.Values) (ResourceOwnerTokenRequest, error) {
+func DecodeResourceOwnerTokenRequest(values url.Values) (ResourceOwnerTokenRequest, *oauth2.ProtocolError) {
 	if err := validateTokenGrant(values, oauth2.GrantTypePassword, "grant_type", "username", "password"); err != nil {
 		return nil, err
 	}
-	scope, err := decodeScope(values.Get("scope"))
+	scope, err := oauth2.DecodeScope(values.Get("scope"))
 	if err != nil {
 		return nil, err
 	}
@@ -101,22 +99,22 @@ func DecodeResourceOwnerTokenRequest(values url.Values) (ResourceOwnerTokenReque
 	}, nil
 }
 
-func DecodeClientCredentialsTokenRequest(values url.Values) (ClientCredentialsTokenRequest, error) {
+func DecodeClientCredentialsTokenRequest(values url.Values) (ClientCredentialsTokenRequest, *oauth2.ProtocolError) {
 	if err := validateTokenGrant(values, oauth2.GrantTypeClientCredentials, "grant_type"); err != nil {
 		return nil, err
 	}
-	scope, err := decodeScope(values.Get("scope"))
+	scope, err := oauth2.DecodeScope(values.Get("scope"))
 	if err != nil {
 		return nil, err
 	}
 	return &clientCredentialsTokenRequest{scope: scope}, nil
 }
 
-func DecodeRefreshTokenTokenRequest(values url.Values) (RefreshTokenTokenRequest, error) {
+func DecodeRefreshTokenTokenRequest(values url.Values) (RefreshTokenTokenRequest, *oauth2.ProtocolError) {
 	if err := validateTokenGrant(values, oauth2.GrantTypeRefreshToken, "grant_type", "refresh_token"); err != nil {
 		return nil, err
 	}
-	scope, err := decodeScope(values.Get("scope"))
+	scope, err := oauth2.DecodeScope(values.Get("scope"))
 	if err != nil {
 		return nil, err
 	}
@@ -126,73 +124,26 @@ func DecodeRefreshTokenTokenRequest(values url.Values) (RefreshTokenTokenRequest
 	}, nil
 }
 
-func requireFormContentType(r *http.Request) error {
+func requireFormContentType(r *http.Request) *oauth2.ProtocolError {
 	mediaType, params, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil || mediaType != "application/x-www-form-urlencoded" {
-		return decodeError(ErrorInvalidRequest, "expected application/x-www-form-urlencoded body")
+		return &oauth2.ProtocolError{Code: oauth2.ErrorInvalidRequest, Description: "expected application/x-www-form-urlencoded body"}
 	}
 	if charset := params["charset"]; charset != "" && !strings.EqualFold(charset, "UTF-8") {
-		return decodeError(ErrorInvalidRequest, "form encoding must be UTF-8")
-	}
-	return nil
-}
-
-func validateParameters(values url.Values, required ...string) error {
-	for name, entries := range values {
-		if len(entries) > 1 {
-			return decodeError(ErrorInvalidRequest, "request parameters must not be repeated")
-		}
-		if !utf8.ValidString(name) || (len(entries) == 1 && !utf8.ValidString(entries[0])) {
-			return decodeError(ErrorInvalidRequest, "request parameters must be UTF-8")
-		}
-	}
-	for _, name := range required {
-		if values.Get(name) == "" {
-			return decodeError(ErrorInvalidRequest, "missing "+name)
-		}
+		return &oauth2.ProtocolError{Code: oauth2.ErrorInvalidRequest, Description: "form encoding must be UTF-8"}
 	}
 	return nil
 }
 
 // TODO move to core?
-func decodeRedirectURI(values url.Values) (url.URL, error) {
+func decodeRedirectURI(values url.Values) (url.URL, *oauth2.ProtocolError) {
 	raw := values.Get("redirect_uri")
 	if raw == "" {
 		return url.URL{}, nil
 	}
 	uri, err := oauth2.ParseRedirectURI(raw)
 	if err != nil || strings.Contains(raw, "#") {
-		return url.URL{}, decodeError(ErrorInvalidRequest, "invalid redirect_uri")
+		return url.URL{}, &oauth2.ProtocolError{Code: oauth2.ErrorInvalidRequest, Description: "invalid redirect_uri"}
 	}
 	return uri, nil
-}
-
-// TODO move to core?
-// https://datatracker.ietf.org/doc/html/rfc6749#section-3.1
-var scopeTokenPattern = regexp.MustCompile(`^[\x21\x23-\x5B\x5D-\x7E]+$`)
-
-func decodeScope(raw string) ([]string, error) {
-	if raw == "" {
-		return nil, nil
-	}
-
-	scope := strings.Split(raw, " ")
-	for _, token := range scope {
-		if token == "" {
-			return nil, decodeError(ErrorInvalidScope, "malformed scope")
-		}
-
-		if !scopeTokenPattern.MatchString(token) {
-			return nil, decodeError(ErrorInvalidScope, "malformed scope")
-		}
-	}
-
-	return scope, nil
-}
-
-func decodeError(code, description string) *ProtocolError {
-	return &ProtocolError{
-		Code:        code,
-		Description: description,
-	}
 }

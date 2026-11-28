@@ -55,23 +55,23 @@ func (b *AuthorizationRequestBuilder) ImplicitGrant() *AuthorizationRequestBuild
 	return b.ResponseType(string(oauth2.ResponseTypeToken))
 }
 
-func (b *AuthorizationRequestBuilder) Build() (Request, error) {
-	if err := validateBuilderScopes(b.request.scope); err != nil {
+func (b *AuthorizationRequestBuilder) Build() (Request, *oauth2.ProtocolError) {
+	if err := oauth2.ValidateScopes(b.request.scope); err != nil {
 		return nil, err
 	}
 	if b.request.responseType == "" {
-		return nil, buildError(ErrorInvalidRequest, "missing response_type")
+		return nil, &oauth2.ProtocolError{Code: oauth2.ErrorInvalidRequest, Description: "missing response_type"}
 	}
 	if b.request.clientID == "" {
-		return nil, buildError(ErrorInvalidRequest, "missing client_id")
+		return nil, &oauth2.ProtocolError{Code: oauth2.ErrorInvalidRequest, Description: "missing client_id"}
 	}
-	if err := validateBuilderStrings(b.request.responseType, b.request.clientID, b.request.state); err != nil {
+	if err := oauth2.ValidateUTF8Strings(b.request.responseType, b.request.clientID, b.request.state); err != nil {
 		return nil, err
 	}
 	switch oauth2.ResponseType(b.request.responseType) {
 	case oauth2.ResponseTypeCode, oauth2.ResponseTypeToken:
 	default:
-		return nil, buildError(ErrorUnsupportedResponseType, "unsupported response_type")
+		return nil, &oauth2.ProtocolError{Code: oauth2.ErrorUnsupportedResponseType, Description: "unsupported response_type"}
 	}
 	if err := validateBuilderRedirectURI(b.request.redirectURI); err != nil {
 		return nil, err
@@ -104,11 +104,11 @@ func (b *CodeTokenRequestBuilder) ClientID(value string) *CodeTokenRequestBuilde
 	return b
 }
 
-func (b *CodeTokenRequestBuilder) Build() (CodeTokenRequest, error) {
+func (b *CodeTokenRequestBuilder) Build() (CodeTokenRequest, *oauth2.ProtocolError) {
 	if b.request.code == "" {
-		return nil, buildError(ErrorInvalidRequest, "missing code")
+		return nil, &oauth2.ProtocolError{Code: oauth2.ErrorInvalidRequest, Description: "missing code"}
 	}
-	if err := validateBuilderStrings(b.request.code, b.request.clientID); err != nil {
+	if err := oauth2.ValidateUTF8Strings(b.request.code, b.request.clientID); err != nil {
 		return nil, err
 	}
 	if err := validateBuilderRedirectURI(b.request.redirectURI); err != nil {
@@ -148,17 +148,17 @@ func (b *ResourceOwnerTokenRequestBuilder) Scopes(scopes []string) *ResourceOwne
 	return b
 }
 
-func (b *ResourceOwnerTokenRequestBuilder) Build() (ResourceOwnerTokenRequest, error) {
+func (b *ResourceOwnerTokenRequestBuilder) Build() (ResourceOwnerTokenRequest, *oauth2.ProtocolError) {
 	if b.request.username == "" {
-		return nil, buildError(ErrorInvalidRequest, "missing username")
+		return nil, &oauth2.ProtocolError{Code: oauth2.ErrorInvalidRequest, Description: "missing username"}
 	}
 	if b.request.password == "" {
-		return nil, buildError(ErrorInvalidRequest, "missing password")
+		return nil, &oauth2.ProtocolError{Code: oauth2.ErrorInvalidRequest, Description: "missing password"}
 	}
-	if err := validateBuilderStrings(b.request.username, b.request.password); err != nil {
+	if err := oauth2.ValidateUTF8Strings(b.request.username, b.request.password); err != nil {
 		return nil, err
 	}
-	if err := validateBuilderScopes(b.request.scope); err != nil {
+	if err := oauth2.ValidateScopes(b.request.scope); err != nil {
 		return nil, err
 	}
 	request := b.request
@@ -186,8 +186,8 @@ func (b *ClientCredentialsTokenRequestBuilder) Scopes(scopes []string) *ClientCr
 	return b
 }
 
-func (b *ClientCredentialsTokenRequestBuilder) Build() (ClientCredentialsTokenRequest, error) {
-	if err := validateBuilderScopes(b.request.scope); err != nil {
+func (b *ClientCredentialsTokenRequestBuilder) Build() (ClientCredentialsTokenRequest, *oauth2.ProtocolError) {
+	if err := oauth2.ValidateScopes(b.request.scope); err != nil {
 		return nil, err
 	}
 	request := b.request
@@ -220,14 +220,14 @@ func (b *RefreshTokenTokenRequestBuilder) Scopes(scopes []string) *RefreshTokenT
 	return b
 }
 
-func (b *RefreshTokenTokenRequestBuilder) Build() (RefreshTokenTokenRequest, error) {
+func (b *RefreshTokenTokenRequestBuilder) Build() (RefreshTokenTokenRequest, *oauth2.ProtocolError) {
 	if b.request.refreshToken == "" {
-		return nil, buildError(ErrorInvalidRequest, "missing refresh_token")
+		return nil, &oauth2.ProtocolError{Code: oauth2.ErrorInvalidRequest, Description: "missing refresh_token"}
 	}
-	if err := validateBuilderStrings(b.request.refreshToken); err != nil {
+	if err := oauth2.ValidateUTF8Strings(b.request.refreshToken); err != nil {
 		return nil, err
 	}
-	if err := validateBuilderScopes(b.request.scope); err != nil {
+	if err := oauth2.ValidateScopes(b.request.scope); err != nil {
 		return nil, err
 	}
 	request := b.request

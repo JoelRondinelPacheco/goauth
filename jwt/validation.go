@@ -1,4 +1,4 @@
-package oaut2jwt
+package oauth2jwt
 
 import (
 	"errors"

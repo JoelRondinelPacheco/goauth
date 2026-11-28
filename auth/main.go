@@ -1,4 +1,4 @@
-// Package auth provides impl of oaut2 for authorization servers
+// Package auth todo description
 package auth
 
 import (

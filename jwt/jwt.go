@@ -1,5 +1,5 @@
-// Package oaut2jwt todo package description
-package oaut2jwt
+// Package oauth2jwt todo package description
+package oauth2jwt
 
 import (
 	"errors"

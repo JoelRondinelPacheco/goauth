@@ -4,6 +4,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"goauth/oauth2"
 )
 
 type CodeResponseBuilder struct {
@@ -24,11 +26,11 @@ func (b *CodeResponseBuilder) State(value string) *CodeResponseBuilder {
 	return b
 }
 
-func (b *CodeResponseBuilder) Build() (CodeResponse, error) {
+func (b *CodeResponseBuilder) Build() (CodeResponse, *oauth2.ProtocolError) {
 	if b.response.code == "" {
-		return nil, buildError(ErrorInvalidRequest, "missing code")
+		return nil, &oauth2.ProtocolError{Code: oauth2.ErrorInvalidRequest, Description: "missing code"}
 	}
-	if err := validateBuilderStrings(b.response.code, b.response.state); err != nil {
+	if err := oauth2.ValidateUTF8Strings(b.response.code, b.response.state); err != nil {
 		return nil, err
 	}
 	response := b.response
@@ -75,20 +77,20 @@ func (b *ImplicitResponseBuilder) Scopes(scopes []string) *ImplicitResponseBuild
 	return b
 }
 
-func (b *ImplicitResponseBuilder) Build() (ImplicitResponse, error) {
+func (b *ImplicitResponseBuilder) Build() (ImplicitResponse, *oauth2.ProtocolError) {
 	if b.response.accessToken == "" {
-		return nil, buildError(ErrorInvalidRequest, "missing access_token")
+		return nil, &oauth2.ProtocolError{Code: oauth2.ErrorInvalidRequest, Description: "missing access_token"}
 	}
 	if b.response.tokenType == "" {
-		return nil, buildError(ErrorInvalidRequest, "missing token_type")
+		return nil, &oauth2.ProtocolError{Code: oauth2.ErrorInvalidRequest, Description: "missing token_type"}
 	}
-	if err := validateBuilderStrings(b.response.accessToken, b.response.tokenType, b.response.state); err != nil {
+	if err := oauth2.ValidateUTF8Strings(b.response.accessToken, b.response.tokenType, b.response.state); err != nil {
 		return nil, err
 	}
 	if b.response.expiresIn < 0 {
-		return nil, buildError(ErrorInvalidRequest, "negative expires_in")
+		return nil, &oauth2.ProtocolError{Code: oauth2.ErrorInvalidRequest, Description: "negative expires_in"}
 	}
-	if err := validateBuilderScopes(b.response.scope); err != nil {
+	if err := oauth2.ValidateScopes(b.response.scope); err != nil {
 		return nil, err
 	}
 	response := b.response
@@ -129,21 +131,21 @@ func (b *AccessTokenResponseBuilder) Scope(value string) *AccessTokenResponseBui
 	return b
 }
 
-func (b *AccessTokenResponseBuilder) Build() (AccessTokenResponse, error) {
+func (b *AccessTokenResponseBuilder) Build() (AccessTokenResponse, *oauth2.ProtocolError) {
 	if b.response.accessToken == "" {
-		return nil, buildError(ErrorInvalidRequest, "missing access_token")
+		return nil, &oauth2.ProtocolError{Code: oauth2.ErrorInvalidRequest, Description: "missing access_token"}
 	}
 	if b.response.tokenType == "" {
-		return nil, buildError(ErrorInvalidRequest, "missing token_type")
+		return nil, &oauth2.ProtocolError{Code: oauth2.ErrorInvalidRequest, Description: "missing token_type"}
 	}
-	if err := validateBuilderStrings(b.response.accessToken, b.response.tokenType, b.response.refreshToken); err != nil {
+	if err := oauth2.ValidateUTF8Strings(b.response.accessToken, b.response.tokenType, b.response.refreshToken); err != nil {
 		return nil, err
 	}
 	if b.response.expiresIn < 0 {
-		return nil, buildError(ErrorInvalidRequest, "negative expires_in")
+		return nil, &oauth2.ProtocolError{Code: oauth2.ErrorInvalidRequest, Description: "negative expires_in"}
 	}
 	if b.response.scope != "" {
-		if err := validateBuilderScopes(strings.Split(b.response.scope, " ")); err != nil {
+		if err := oauth2.ValidateScopes(strings.Split(b.response.scope, " ")); err != nil {
 			return nil, err
 		}
 	}

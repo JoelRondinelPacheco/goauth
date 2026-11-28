@@ -5,16 +5,18 @@ import (
 
 	"goauth/auth"
 	"goauth/authgrant"
+	"goauth/oauth2"
 )
 
 func AuthorizationEndpointHandler(endpoint *auth.AuthorizationEndpoint) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		// Auth server MUST verify identity of the resource owner
+		// Auth server MUST verify the identity of the resource owner
 		var err error
+		var protocolErr *oauth2.ProtocolError
 		var responseType string
 		var request authgrant.Request
 
-		if request, err = authgrant.DecodeAuthorizationRequest(r); err != nil {
+		if request, protocolErr = authgrant.DecodeAuthorizationRequest(r); protocolErr != nil {
 			return
 		}
 		handler, ok := endpoint.ResponseTypes[responseType]

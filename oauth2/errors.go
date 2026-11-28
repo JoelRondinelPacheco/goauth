@@ -1,14 +1,19 @@
 package oauth2
 
-import "net/http"
-
+// TODO: add json?
 type ProtocolError struct {
-	Code        string `json:"error"`
-	Description string `json:"error_description,omitempty"`
-	Status      int    `json:"-"`
+	Code        string
+	Description string
+	URI         string // TODO: use url.URL?
+	State       string
 }
 
 func (e *ProtocolError) Error() string { return e.Code }
-func ProtocolErrorCode(code string) *ProtocolError {
-	return &ProtocolError{Code: code, Status: http.StatusBadRequest}
+
+var _ error = (*ProtocolError)(nil)
+
+func ErrorDescription(code, description string) ProtocolError {
+	return ProtocolError{
+		Code: code, Description: description,
+	}
 }
