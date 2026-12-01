@@ -2,7 +2,7 @@
 package auth
 
 import (
-	"fmt"
+	"maps"
 	"net/http"
 	"net/url"
 	"slices"
@@ -27,11 +27,11 @@ type AuthorizationEndpoint struct {
 	ResponseModes []oauth2.ResponseMode
 }
 type AuthorizationTypeHandler interface {
-	HandleAuthorizationType(r authgrant.Request) (authgrant.AuthorizationResult, error)
+	HandleAuthorizationType(r authgrant.Request) (authgrant.AuthorizationResult, *oauth2.ProtocolError)
 }
 
 type GrantTypeHandler interface {
-	HandleGrantType(r url.Values, identity client.Identity) (authgrant.AccessTokenResponse, error)
+	HandleGrantType(r url.Values, identity client.Identity) (authgrant.AccessTokenResponse, *oauth2.ProtocolError)
 }
 
 type RegistrationEndpoint interface {
@@ -86,11 +86,17 @@ func (b *AuthorizationServerBuilder) ClientAuthentication(service client.Authent
 }
 
 func (b *AuthorizationServerBuilder) ResponseTypeSupported(response oauth2.ResponseType, handler AuthorizationTypeHandler) *AuthorizationServerBuilder {
+	if b.responseTypesSupported == nil {
+		b.responseTypesSupported = make(map[oauth2.ResponseType]AuthorizationTypeHandler)
+	}
 	b.responseTypesSupported[response] = handler
 	return b
 }
 
 func (b *AuthorizationServerBuilder) GrantTypeSupported(response oauth2.GrantType, handler GrantTypeHandler) *AuthorizationServerBuilder {
+	if b.grantTypesSupported == nil {
+		b.grantTypesSupported = make(map[oauth2.GrantType]GrantTypeHandler)
+	}
 	b.grantTypesSupported[response] = handler
 	return b
 }
@@ -100,39 +106,53 @@ func (b *AuthorizationServerBuilder) RegistrationEndpoint(endpoint RegistrationE
 	return b
 }
 
-// TODO: check builder impl
-func (b *AuthorizationServerBuilder) Build() (res AuthorizationServer, err error) {
-	if b.issuer == "" {
-		err = fmt.Errorf("missing issuer")
+func (b *AuthorizationServerBuilder) Build() (res AuthorizationServer, err *oauth2.ProtocolError) {
+	if _, err = oauth2.ParseIssuerURI(b.issuer); err != nil {
 		return
 	}
-
 	_, authCodeGrant := b.grantTypesSupported[oauth2.GrantTypeAuthorizationCode]
 	_, implicitGrant := b.grantTypesSupported[oauth2.GrantTypeImplicit]
-	shouldHaveAuthEndpoint := authCodeGrant || implicitGrant
-	if shouldHaveAuthEndpoint && b.authorizationEndpoint == "" {
-		err = fmt.Errorf("missing auth endpoint")
-		return
+	_, codeResponse := b.responseTypesSupported[oauth2.ResponseTypeCode]
+	_, tokenResponse := b.responseTypesSupported[oauth2.ResponseTypeToken]
+	if authCodeGrant != codeResponse || (implicitGrant && !tokenResponse) {
+		return res, oauth2.ErrorDescription(oauth2.ErrorInvalidRequest, "inconsistent grant types and response types")
 	}
-	// TODO: check if ok
-	// i.e. check what values are needed
-	if shouldHaveAuthEndpoint && len(b.responseTypesSupported) == 0 {
-		err = fmt.Errorf("missing response responseTypesSupported")
-		return
+	if len(b.responseTypesSupported) > 0 && b.authorizationEndpoint == "" {
+		return res, oauth2.ErrorDescription(oauth2.ErrorInvalidRequest, "missing authorization endpoint")
 	}
-	missingTokenEndpoint := b.tokenEndpoint == ""
-	onlyImplicitGrantSupported := len(b.grantTypesSupported) == 1 && implicitGrant
-	if missingTokenEndpoint && !onlyImplicitGrantSupported {
-		err = fmt.Errorf("missing token endpoint")
-		return
+	needsTokenEndpoint := codeResponse
+	for grant, handler := range b.grantTypesSupported {
+		if grant == "" || handler == nil {
+			return res, oauth2.ErrorDescription(oauth2.ErrorInvalidRequest, "grant type and handler are required")
+		}
+		if grant != oauth2.GrantTypeImplicit {
+			needsTokenEndpoint = true
+		}
 	}
-
-	var authorizationURL, tokenURL *url.URL
-	if authorizationURL, err = url.Parse(b.authorizationEndpoint); err != nil {
-		return
+	for response, handler := range b.responseTypesSupported {
+		if response == "" || handler == nil {
+			return res, oauth2.ErrorDescription(oauth2.ErrorInvalidRequest, "response type and handler are required")
+		}
 	}
-	if tokenURL, err = url.Parse(b.tokenEndpoint); err != nil {
-		return
+	if b.tokenEndpoint == "" && (needsTokenEndpoint || !tokenResponse) {
+		return res, oauth2.ErrorDescription(oauth2.ErrorInvalidRequest, "missing token endpoint")
+	}
+	var authorizationURL, tokenURL url.URL
+	if b.authorizationEndpoint != "" {
+		if authorizationURL, err = oauth2.ParseEndpointURI(b.authorizationEndpoint); err != nil {
+			return
+		}
+	}
+	if b.tokenEndpoint != "" {
+		if tokenURL, err = oauth2.ParseEndpointURI(b.tokenEndpoint); err != nil {
+			return
+		}
+	}
+	if b.registrationEndpoint != nil {
+		uri := b.registrationEndpoint.URL()
+		if _, err = oauth2.ParseEndpointURI(uri.String()); err != nil {
+			return
+		}
 	}
 
 	responseTypes := make(map[string]AuthorizationTypeHandler, len(b.responseTypesSupported))
@@ -146,18 +166,20 @@ func (b *AuthorizationServerBuilder) Build() (res AuthorizationServer, err error
 	}
 	slices.Sort(authMethods)
 
+	authentication := b.clientAuthentication
+	authentication.Methods = maps.Clone(authentication.Methods)
 	res = AuthorizationServer{
 		Issuer: b.issuer,
 		AuthorizationEndpoint: AuthorizationEndpoint{
-			URL:           *authorizationURL,
+			URL:           authorizationURL,
 			ResponseTypes: responseTypes,
 		},
 		TokenEndpoint: TokenEndpoint{
-			URL:         *tokenURL,
+			URL:         tokenURL,
 			AuthMethods: authMethods,
-			GrantTypes:  b.grantTypesSupported,
+			GrantTypes:  maps.Clone(b.grantTypesSupported),
 		},
-		ClientAuthentication: b.clientAuthentication,
+		ClientAuthentication: authentication,
 		RegistrationEndpoint: b.registrationEndpoint,
 	}
 

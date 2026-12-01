@@ -23,7 +23,13 @@ var (
 	_ auth.AuthorizationTypeHandler = (*AuthorizationCodeGrant)(nil)
 )
 
-func (h *AuthorizationCodeGrant) HandleAuthorizationType(request authgrant.Request) (authgrant.AuthorizationResult, error) {
+func (h *AuthorizationCodeGrant) HandleAuthorizationType(request authgrant.Request) (authgrant.AuthorizationResult, *oauth2.ProtocolError) {
+	if request == nil {
+		return authgrant.AuthorizationResult{}, oauth2.ErrorDescription(oauth2.ErrorInvalidRequest, "missing authorization request")
+	}
+	if h.Generator == nil || h.Codes == nil {
+		return authgrant.AuthorizationResult{}, oauth2.ErrorDescription(oauth2.ErrorServerError, "grant dependencies are not configured")
+	}
 	rawCode, err := h.Generator.Generate()
 	if err != nil {
 		return authgrant.AuthorizationResult{}, err
@@ -51,10 +57,13 @@ func (h *AuthorizationCodeGrant) HandleAuthorizationType(request authgrant.Reque
 	return response.ToResult(), nil
 }
 
-func (h *AuthorizationCodeGrant) HandleGrantType(values url.Values, identity client.Identity) (authgrant.AccessTokenResponse, error) {
+func (h *AuthorizationCodeGrant) HandleGrantType(values url.Values, identity client.Identity) (authgrant.AccessTokenResponse, *oauth2.ProtocolError) {
 	request, err := authgrant.DecodeCodeTokenRequest(values)
 	if err != nil {
 		return nil, err
+	}
+	if h.Codes == nil || h.Tokens == nil {
+		return nil, oauth2.ErrorDescription(oauth2.ErrorServerError, "grant dependencies are not configured")
 	}
 	code, errCode := h.Codes.ValidateAndConsume(request, identity)
 	if errCode != nil {

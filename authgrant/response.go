@@ -2,6 +2,7 @@ package authgrant
 
 import (
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -48,7 +49,7 @@ func (r *implicitResponse) ToResult() AuthorizationResult {
 	}
 	res.Parameters.Set("access_token", r.accessToken)
 	res.Parameters.Set("token_type", r.tokenType)
-	res.Parameters.Set("expires_in", r.expiresIn.String())
+	res.Parameters.Set("expires_in", strconv.FormatInt(int64(r.expiresIn/time.Second), 10))
 	// TODO only add if not empty?
 	res.Parameters.Set("state", r.state)
 	res.Parameters.Set("scope", strings.Join(r.scope, " "))

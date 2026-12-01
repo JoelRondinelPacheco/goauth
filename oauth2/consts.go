@@ -1,7 +1,5 @@
 package oauth2
 
-import "fmt"
-
 type (
 	ClientType                  string
 	ResponseType                string
@@ -68,18 +66,18 @@ const (
 
 // Parsers
 
-func ParseResponseType(value string) (ResponseType, error) {
+func ParseResponseType(value string) (ResponseType, *ProtocolError) {
 	responseType := ResponseType(value)
 
 	switch responseType {
 	case ResponseTypeCode, ResponseTypeToken:
 		return responseType, nil
 	default:
-		return "", fmt.Errorf("invalid response_type %q", value)
+		return "", ErrorDescription(ErrorUnsupportedResponseType, "unsupported response_type")
 	}
 }
 
-func ParseGrantType(value string) (GrantType, error) {
+func ParseGrantType(value string) (GrantType, *ProtocolError) {
 	grantType := GrantType(value)
 
 	switch grantType {
@@ -92,6 +90,6 @@ func ParseGrantType(value string) (GrantType, error) {
 		GrantTypeSAML2Bearer:
 		return grantType, nil
 	default:
-		return "", fmt.Errorf("invalid grant type %q", value)
+		return "", ErrorDescription(ErrorUnsupportedGrantType, "unsupported grant_type")
 	}
 }

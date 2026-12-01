@@ -12,7 +12,7 @@ import (
 	"goauth/oauth2"
 )
 
-func AuthServer() (auth.AuthorizationServer, error) {
+func AuthServer() (auth.AuthorizationServer, *oauth2.ProtocolError) {
 	implicitGrant := grants.ImplicitAuthorizationGrant{}
 	codeGrant := grants.AuthorizationCodeGrant{
 		CodeLifetime: 5 * time.Minute,

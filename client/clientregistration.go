@@ -2,7 +2,6 @@ package client
 
 import (
 	"encoding/json"
-	"errors"
 	"net/url"
 	"slices"
 
@@ -47,7 +46,7 @@ type ClientRegistrationRequest struct {
 func ValidateGrantAndResponseTypes(
 	grantTypes []string,
 	responseTypes []string,
-) error {
+) *oauth2.ProtocolError {
 	hasAuthorizationCode := slices.Contains(grantTypes, string(oauth2.GrantTypeAuthorizationCode))
 	hasImplicit := slices.Contains(grantTypes, string(oauth2.GrantTypeImplicit))
 
@@ -55,13 +54,13 @@ func ValidateGrantAndResponseTypes(
 	hasToken := slices.Contains(responseTypes, string(oauth2.ResponseTypeToken))
 
 	if hasAuthorizationCode != hasCode {
-		return errors.New(
+		return oauth2.ErrorDescription(string(oauth2.InvalidClientMetadata),
 			"authorization_code grant type and code response type must be registered together",
 		)
 	}
 
 	if hasImplicit != hasToken {
-		return errors.New(
+		return oauth2.ErrorDescription(string(oauth2.InvalidClientMetadata),
 			"implicit grant type and token response type must be registered together",
 		)
 	}
@@ -69,35 +68,16 @@ func ValidateGrantAndResponseTypes(
 	return nil
 }
 
-func ValidateJwks(jwksURI url.URL, jwks json.RawMessage) error {
+func ValidateJwks(jwksURI url.URL, jwks json.RawMessage) *oauth2.ProtocolError {
 	if jwksURI.String() != "" && jwks != nil {
-		return errors.New("jwks and jwks_uri are mutually exclusive")
+		return oauth2.ErrorDescription(string(oauth2.InvalidClientMetadata), "jwks and jwks_uri are mutually exclusive")
 	}
 
 	return nil
 }
 
-type ClientRegistrationError struct {
-	Code        oauth2.ClientRegistrationErrorCode `json:"error"`
-	Description string                             `json:"error_description,omitempty"`
-}
+type ClientRegistrationError = oauth2.ProtocolError
 
-var _ error = (*ClientRegistrationError)(nil)
-
-func (e *ClientRegistrationError) Error() string {
-	if e.Description == "" {
-		return string(e.Code)
-	}
-
-	return string(e.Code) + ": " + e.Description
-}
-
-func NewClientRegistrationError(
-	code oauth2.ClientRegistrationErrorCode,
-	description string,
-) *ClientRegistrationError {
-	return &ClientRegistrationError{
-		Code:        code,
-		Description: description,
-	}
+func NewClientRegistrationError(code oauth2.ClientRegistrationErrorCode, description string) *oauth2.ProtocolError {
+	return oauth2.ErrorDescription(string(code), description)
 }

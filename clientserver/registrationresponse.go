@@ -2,12 +2,9 @@ package clientserver
 
 import (
 	"encoding/json"
-	"errors"
-	"fmt"
 	"io"
 	"net/url"
 	"slices"
-	"strings"
 	"time"
 
 	"goauth/client"
@@ -121,25 +118,25 @@ func (c *registeredClient) SoftwareVersion() (string, bool) {
 
 func DecodeClientRegistrationResponse(
 	body io.Reader,
-) (RegisteredClient, error) {
+) (RegisteredClient, *oauth2.ProtocolError) {
 	var data json.RawMessage
 
 	if err := json.NewDecoder(body).Decode(&data); err != nil {
-		return nil, err
+		return nil, oauth2.ErrorDescription(oauth2.ErrorInvalidRequest, "invalid registration response JSON")
 	}
 
 	var fields map[string]json.RawMessage
 	if err := json.Unmarshal(data, &fields); err != nil {
-		return nil, err
+		return nil, oauth2.ErrorDescription(oauth2.ErrorInvalidRequest, "expected JSON object")
 	}
 
 	if fields == nil {
-		return nil, errors.New("expected JSON object")
+		return nil, oauth2.ErrorDescription(oauth2.ErrorInvalidRequest, "expected JSON object")
 	}
 
 	var raw client.ClientRegistrationResponse
 	if err := json.Unmarshal(data, &raw); err != nil {
-		return nil, err
+		return nil, oauth2.ErrorDescription(oauth2.ErrorInvalidRequest, "invalid registration response metadata")
 	}
 
 	present := make(map[string]bool, len(fields))
@@ -163,7 +160,7 @@ func DecodeClientRegistrationResponse(
 func newRegisteredClient(
 	raw client.ClientRegistrationResponse,
 	present map[string]bool,
-) (c *registeredClient, err error) {
+) (c *registeredClient, err *oauth2.ProtocolError) {
 	c = &registeredClient{
 		present:                 present,
 		clientID:                raw.ClientID,
@@ -185,7 +182,7 @@ func newRegisteredClient(
 
 	if present["client_secret_expires_at"] {
 		if raw.ClientSecretExpiresAt == nil {
-			return nil, errors.New("invalid client_secret_expires_at")
+			return nil, oauth2.ErrorDescription(oauth2.ErrorInvalidRequest, "invalid client_secret_expires_at")
 		}
 
 		c.clientSecretExpiresAt = time.Unix(
@@ -193,93 +190,56 @@ func newRegisteredClient(
 		).UTC()
 	}
 
-	if raw.RedirectURIs != nil {
-		c.redirectURIs = make([]url.URL, 0, len(raw.RedirectURIs))
+	metadata, err := client.ParseMetadata(raw.ClientMetadata)
+	if err != nil {
+		return nil, err
 	}
-
-	var uri *url.URL
-
-	for _, rawURI := range raw.RedirectURIs {
-		if strings.Contains(rawURI, "#") {
-			return nil, errors.New("redirect URI must not contain a fragment")
-		}
-
-		if uri, err = url.Parse(rawURI); err != nil {
-			return nil, fmt.Errorf("invalid redirect URI: %w", err)
-		}
-
-		if err = oauth2.ValidateRedirectURI(*uri); err != nil {
-			return nil, err
-		}
-
-		c.redirectURIs = append(c.redirectURIs, *uri)
+	c.redirectURIs = metadata.RedirectURIs
+	c.clientURI = metadata.ClientURI
+	c.logoURI = metadata.LogoURI
+	c.tosURI = metadata.TosURI
+	c.policyURI = metadata.PolicyURI
+	c.jwksURI = metadata.JwksURI
+	if !present["grant_types"] {
+		c.grantTypes = []string{oauth2.GrantTypeAuthorizationCode}
 	}
-
-	if present["client_uri"] {
-		if uri, err = url.Parse(raw.ClientURI); err != nil {
-			return nil, fmt.Errorf("invalid client_uri: %w", err)
-		}
-		c.clientURI = *uri
+	if !present["response_types"] {
+		c.responseTypes = []string{string(oauth2.ResponseTypeCode)}
 	}
-
-	if present["logo_uri"] {
-		if uri, err = url.Parse(raw.LogoURI); err != nil {
-			return nil, fmt.Errorf("invalid logo_uri: %w", err)
-		}
-		c.logoURI = *uri
-	}
-
-	if present["tos_uri"] {
-		if uri, err = url.Parse(raw.TosURI); err != nil {
-			return nil, fmt.Errorf("invalid tos_uri: %w", err)
-		}
-		c.tosURI = *uri
-	}
-
-	if present["policy_uri"] {
-		if uri, err = url.Parse(raw.PolicyURI); err != nil {
-			return nil, fmt.Errorf("invalid policy_uri: %w", err)
-		}
-		c.policyURI = *uri
-	}
-
-	if present["jwks_uri"] {
-		if uri, err = url.Parse(raw.JwksURI); err != nil {
-			return nil, fmt.Errorf("invalid jwks_uri: %w", err)
-		}
-		c.jwksURI = *uri
+	if !present["token_endpoint_auth_method"] {
+		c.tokenEndpointAuthMethod = string(oauth2.TokenEndpointAuthMethodClientSecretBasic)
 	}
 
 	return c, nil
 }
 
-func (c *registeredClient) validate() error {
+func (c *registeredClient) validate() *oauth2.ProtocolError {
 	if !c.present["client_id"] {
-		return errors.New("missing client_id")
+		return oauth2.ErrorDescription(oauth2.ErrorInvalidRequest, "missing client_id")
 	}
 
 	if c.clientID == "" {
-		return errors.New("client_id must not be empty")
+		return oauth2.ErrorDescription(oauth2.ErrorInvalidRequest, "client_id must not be empty")
 	}
 
 	if c.present["client_secret"] {
 		if c.clientSecret == "" {
-			return errors.New("client_secret must not be empty")
+			return oauth2.ErrorDescription(oauth2.ErrorInvalidRequest, "client_secret must not be empty")
 		}
 
 		if !c.present["client_secret_expires_at"] {
-			return errors.New("missing client_secret_expires_at")
+			return oauth2.ErrorDescription(oauth2.ErrorInvalidRequest, "missing client_secret_expires_at")
 		}
 	}
 
 	if c.present["client_id_issued_at"] &&
 		c.clientIDIssuedAt.Unix() < 0 {
-		return errors.New("invalid client_id_issued_at")
+		return oauth2.ErrorDescription(oauth2.ErrorInvalidRequest, "invalid client_id_issued_at")
 	}
 
 	if c.present["client_secret_expires_at"] &&
 		c.clientSecretExpiresAt.Unix() < 0 {
-		return errors.New("invalid client_secret_expires_at")
+		return oauth2.ErrorDescription(oauth2.ErrorInvalidRequest, "invalid client_secret_expires_at")
 	}
 
 	if err := client.ValidateGrantAndResponseTypes(
@@ -297,7 +257,7 @@ func (c *registeredClient) validate() error {
 	}
 
 	if c.present["jwks"] && c.present["jwks_uri"] {
-		return errors.New("jwks and jwks_uri are mutually exclusive")
+		return oauth2.ErrorDescription(oauth2.ErrorInvalidRequest, "jwks and jwks_uri are mutually exclusive")
 	}
 
 	return nil

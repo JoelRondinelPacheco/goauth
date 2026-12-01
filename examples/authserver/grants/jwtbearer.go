@@ -1,6 +1,7 @@
 package grants
 
 import (
+	"goauth/oauth2"
 	"net/url"
 
 	"goauth/auth"
@@ -14,10 +15,13 @@ type JWTBearerGrant struct {
 	Tokens     TokenIssuer
 }
 
-func (h *JWTBearerGrant) HandleGrantType(values url.Values, identity client.Identity) (authgrant.AccessTokenResponse, error) {
+func (h *JWTBearerGrant) HandleGrantType(values url.Values, identity client.Identity) (authgrant.AccessTokenResponse, *oauth2.ProtocolError) {
 	request, protocolErr := jwtassertion.DecodeGrantRequest(values)
 	if protocolErr != nil {
 		return nil, protocolErr
+	}
+	if h.Assertions == nil || h.Tokens == nil {
+		return nil, oauth2.ErrorDescription(oauth2.ErrorServerError, "grant dependencies are not configured")
 	}
 	authorization, err := h.Assertions.Validate(request, identity)
 	if err != nil {

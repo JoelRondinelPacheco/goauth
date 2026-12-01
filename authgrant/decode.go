@@ -141,9 +141,5 @@ func decodeRedirectURI(values url.Values) (url.URL, *oauth2.ProtocolError) {
 	if raw == "" {
 		return url.URL{}, nil
 	}
-	uri, err := oauth2.ParseRedirectURI(raw)
-	if err != nil || strings.Contains(raw, "#") {
-		return url.URL{}, &oauth2.ProtocolError{Code: oauth2.ErrorInvalidRequest, Description: "invalid redirect_uri"}
-	}
-	return uri, nil
+	return oauth2.ParseRedirectURI(raw)
 }

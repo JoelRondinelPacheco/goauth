@@ -199,14 +199,31 @@ func (b *ClientRegistrationRequestBuilder) SoftwareVersion(version string) *Clie
 	return b
 }
 
-// validations in auth server
-func (b *ClientRegistrationRequestBuilder) Build() (req ClientRegistrationRequest, err error) {
-	for _, uri := range b.request.redirectURIs {
-		if err = oauth2.ValidateRedirectURI(uri); err != nil {
-			return
-		}
+func (b *ClientRegistrationRequestBuilder) Build() (ClientRegistrationRequest, *oauth2.ProtocolError) {
+	registration := client.Registration{Metadata: client.Metadata{
+		RedirectURIs:            b.request.redirectURIs,
+		TokenEndpointAuthMethod: b.request.tokenEndpointAuthMethod,
+		GrantTypes:              b.request.grantTypes,
+		ResponseTypes:           b.request.responseTypes,
+		ClientURI:               b.request.clientURI,
+		LogoURI:                 b.request.logoURI,
+		TosURI:                  b.request.tosURI,
+		PolicyURI:               b.request.policyURI,
+		JwksURI:                 b.request.jwksURI,
+		Jwks:                    b.request.jwks,
+		Scope:                   b.request.scope,
+	}}
+	registration.ApplyDefaults()
+	if err := registration.Validate(); err != nil {
+		return nil, err
 	}
-	return &b.request, nil
+	request := b.request
+	request.redirectURIs = cloneURIs(request.redirectURIs)
+	request.grantTypes = slices.Clone(request.grantTypes)
+	request.responseTypes = slices.Clone(request.responseTypes)
+	request.contacts = slices.Clone(request.contacts)
+	request.jwks = slices.Clone(request.jwks)
+	return &request, nil
 }
 
 func EncodeClientRegistrationRequest(

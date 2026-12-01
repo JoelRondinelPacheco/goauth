@@ -2,8 +2,8 @@ package oauth2
 
 import (
 	"encoding/json"
-	"fmt"
 	"net/url"
+	"slices"
 	"time"
 )
 
@@ -14,7 +14,7 @@ type AuthorizationCode interface {
 	ExpiresAt() time.Time
 	// TODO: add leeway
 	Consumed() bool
-	MarkConsumed() error // TODO check how to handle consumed
+	MarkConsumed() *ProtocolError // TODO check how to handle consumed
 }
 
 type authorizationCode struct {
@@ -52,13 +52,13 @@ func (ac *authorizationCode) markConsumed() {
 	ac.consumed = true
 }
 
-func (ac *authorizationCode) MarkConsumed() (err error) {
+func (ac *authorizationCode) MarkConsumed() (err *ProtocolError) {
 	if ac.Consumed() {
-		err = fmt.Errorf("token already consumed")
+		err = ErrorDescription(ErrorInvalidGrant, "authorization code already consumed")
 		return
 	}
 	if !time.Now().Before(ac.ExpiresAt()) {
-		err = fmt.Errorf("token expired")
+		err = ErrorDescription(ErrorInvalidGrant, "authorization code expired")
 		return
 	}
 	ac.consumed = true
@@ -73,7 +73,6 @@ type AuthCodeBuilder struct {
 	code           string
 	expiresAt      time.Time
 	consumed       bool
-	responseType   ResponseType
 	requestURI     url.URL
 	subject        string
 	scope          []string
@@ -93,6 +92,11 @@ func (b *AuthCodeBuilder) RedirectURI(uri url.URL) *AuthCodeBuilder {
 	return b
 }
 
+func (b *AuthCodeBuilder) RequestURI(uri url.URL) *AuthCodeBuilder {
+	b.requestURI = uri
+	return b
+}
+
 func (b *AuthCodeBuilder) Code(code string) *AuthCodeBuilder {
 	b.code = code
 	return b
@@ -109,7 +113,7 @@ func (b *AuthCodeBuilder) Subject(subject string) *AuthCodeBuilder {
 }
 
 func (b *AuthCodeBuilder) Scope(scope []string) *AuthCodeBuilder {
-	b.scope = scope
+	b.scope = slices.Clone(scope)
 	return b
 }
 
@@ -119,28 +123,33 @@ func (b *AuthCodeBuilder) Consumed(consumed bool) *AuthCodeBuilder {
 }
 
 // TODO: add builder for "new" auth code? i.e. consumed false
-// TODO: return procotlerr?
-func (b *AuthCodeBuilder) Build() (AuthorizationCode, error) {
-	if b.responseType != ResponseTypeCode || b.clientID == "" || b.code == "" || b.expiresAt.IsZero() {
-		return nil, fmt.Errorf("incomplete authorization code")
+func (b *AuthCodeBuilder) Build() (AuthorizationCode, *ProtocolError) {
+	if b.clientID == "" || b.code == "" || b.expiresAt.IsZero() {
+		return nil, ErrorDescription(ErrorInvalidRequest, "incomplete authorization code")
 	}
 	if err := ValidateRedirectURI(b.redirectionURI); err != nil {
 		return nil, err
 	}
-	if b.requestURI.String() == "" {
+	if b.requestURI.String() != "" {
 		if err := ValidateRedirectURI(b.requestURI); err != nil {
 			return nil, err
 		}
 		if b.requestURI.String() != b.redirectionURI.String() {
-			return nil, fmt.Errorf("request and selected redirect differ")
+			return nil, ErrorDescription(ErrorInvalidRequest, "request and selected redirect differ")
 		}
+	}
+	if err := ValidateUTF8Strings(b.clientID, b.code, b.subject); err != nil {
+		return nil, err
+	}
+	if err := ValidateScopes(b.scope); err != nil {
+		return nil, err
 	}
 	code := &authorizationCode{
 		clientID:    b.clientID,
 		redirectURI: b.redirectionURI,
 		requestURI:  b.requestURI,
 		subject:     b.subject,
-		scope:       b.scope,
+		scope:       slices.Clone(b.scope),
 		code:        b.code,
 		expiresAt:   b.expiresAt,
 		consumed:    b.consumed,

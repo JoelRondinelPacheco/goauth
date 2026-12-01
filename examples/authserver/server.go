@@ -5,20 +5,18 @@ import (
 	"log/slog"
 	"net/http"
 	"time"
-
-	"goauth/auth"
 )
 
 func Run(cfg Config) (err error) {
-	var server auth.AuthorizationServer
 	db, err := openDatabase(context.Background(), cfg)
 	if err != nil {
 		return err
 	}
 	defer db.Close()
 
-	if server, err = AuthServer(); err != nil {
-		return err
+	server, protocolErr := AuthServer()
+	if protocolErr != nil {
+		return protocolErr
 	}
 	mux := http.NewServeMux()
 

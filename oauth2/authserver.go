@@ -2,8 +2,6 @@ package oauth2
 
 import (
 	"encoding/json"
-	"errors"
-	"fmt"
 	"io"
 	"net/url"
 	"slices"
@@ -192,27 +190,27 @@ type AuthServerMetadata interface {
 	SignedMetadata() (string, bool)
 }
 
-func DecodeAuthServerMetadata(body io.Reader) (AuthServerMetadata, error) {
+func DecodeAuthServerMetadata(body io.Reader) (AuthServerMetadata, *ProtocolError) {
 	var data json.RawMessage
 
 	if err := json.NewDecoder(body).Decode(&data); err != nil {
-		return nil, err
+		return nil, ErrorDescription(ErrorInvalidRequest, "invalid authorization server metadata JSON")
 	}
 
 	var fields map[string]json.RawMessage
 
 	if err := json.Unmarshal(data, &fields); err != nil {
-		return nil, err
+		return nil, ErrorDescription(ErrorInvalidRequest, "invalid authorization server metadata JSON")
 	}
 
 	if fields == nil {
-		return nil, errors.New("expected JSON object")
+		return nil, ErrorDescription(ErrorInvalidRequest, "expected JSON object")
 	}
 
 	var raw authServerMetadataDTO
 
 	if err := json.Unmarshal(data, &raw); err != nil {
-		return nil, err
+		return nil, ErrorDescription(ErrorInvalidRequest, "invalid authorization server metadata JSON")
 	}
 
 	present := make(map[string]bool, len(fields))
@@ -221,89 +219,57 @@ func DecodeAuthServerMetadata(body io.Reader) (AuthServerMetadata, error) {
 		present[key] = true
 	}
 
-	return newAuthServerMetadata(raw, present)
+	metadata, err := newAuthServerMetadata(raw, present)
+	if err != nil {
+		return nil, err
+	}
+	return metadata, nil
 }
 
 func newAuthServerMetadata(
 	raw authServerMetadataDTO,
 	present map[string]bool,
-) (res *authServerMetadata, err error) {
+) (res *authServerMetadata, err *ProtocolError) {
 	res = &authServerMetadata{
 		data:    raw,
 		present: present,
 	}
 
-	var uri *url.URL
-
-	if present["issuer"] {
-		if uri, err = url.Parse(raw.Issuer); err != nil {
-			return nil, fmt.Errorf("invalid issuer: %w", err)
-		}
-		res.issuer = *uri
+	if !present["issuer"] {
+		return nil, ErrorDescription(ErrorInvalidRequest, "missing issuer")
 	}
-
-	if present["authorization_endpoint"] {
-		if uri, err = url.Parse(raw.AuthorizationEndpoint); err != nil {
-			return nil, fmt.Errorf("invalid authorization_endpoint: %w", err)
-		}
-		res.authorizationEndpoint = *uri
+	if res.issuer, err = ParseIssuerURI(raw.Issuer); err != nil {
+		return nil, err
 	}
-
-	if present["token_endpoint"] {
-		if uri, err = url.Parse(raw.TokenEndpoint); err != nil {
-			return nil, fmt.Errorf("invalid token_endpoint: %w", err)
+	for _, field := range []struct {
+		name     string
+		value    string
+		target   *url.URL
+		endpoint bool
+	}{
+		{"authorization_endpoint", raw.AuthorizationEndpoint, &res.authorizationEndpoint, true},
+		{"token_endpoint", raw.TokenEndpoint, &res.tokenEndpoint, true},
+		{"jwks_uri", raw.JwksURI, &res.jwksURI, true},
+		{"registration_endpoint", raw.RegistrationEndpoint, &res.registrationEndpoint, true},
+		{"service_documentation", raw.ServiceDocumentation, &res.serviceDocumentation, false},
+		{"op_policy_uri", raw.OpPolicyURI, &res.opPolicyURI, false},
+		{"op_tos_uri", raw.OpTosURI, &res.opTosURI, false},
+		{"revocation_endpoint", raw.RevocationEndpoint, &res.revocationEndpoint, true},
+		{"introspection_endpoint", raw.IntrospectionEndpoint, &res.introspectionEndpoint, true},
+	} {
+		if !present[field.name] {
+			continue
 		}
-		res.tokenEndpoint = *uri
-	}
-
-	if present["jwks_uri"] {
-		if uri, err = url.Parse(raw.JwksURI); err != nil {
-			return nil, fmt.Errorf("invalid jwks_uri: %w", err)
+		var uri url.URL
+		if field.endpoint {
+			uri, err = ParseEndpointURI(field.value)
+		} else {
+			uri, err = ParseHTTPURI(field.value)
 		}
-		res.jwksURI = *uri
-	}
-
-	if present["registration_endpoint"] {
-		if uri, err = url.Parse(raw.RegistrationEndpoint); err != nil {
-			return nil, fmt.Errorf("invalid registration_endpoint: %w", err)
+		if err != nil {
+			return nil, ErrorDescription(ErrorInvalidRequest, "invalid "+field.name)
 		}
-		res.registrationEndpoint = *uri
+		*field.target = uri
 	}
-
-	if present["service_documentation"] {
-		if uri, err = url.Parse(raw.ServiceDocumentation); err != nil {
-			return nil, fmt.Errorf("invalid service_documentation: %w", err)
-		}
-		res.serviceDocumentation = *uri
-	}
-
-	if present["op_policy_uri"] {
-		if uri, err = url.Parse(raw.OpPolicyURI); err != nil {
-			return nil, fmt.Errorf("invalid op_policy_uri: %w", err)
-		}
-		res.opPolicyURI = *uri
-	}
-
-	if present["op_tos_uri"] {
-		if uri, err = url.Parse(raw.OpTosURI); err != nil {
-			return nil, fmt.Errorf("invalid op_tos_uri: %w", err)
-		}
-		res.opTosURI = *uri
-	}
-
-	if present["revocation_endpoint"] {
-		if uri, err = url.Parse(raw.RevocationEndpoint); err != nil {
-			return nil, fmt.Errorf("invalid revocation_endpoint: %w", err)
-		}
-		res.revocationEndpoint = *uri
-	}
-
-	if present["introspection_endpoint"] {
-		if uri, err = url.Parse(raw.IntrospectionEndpoint); err != nil {
-			return nil, fmt.Errorf("invalid introspection_endpoint: %w", err)
-		}
-		res.introspectionEndpoint = *uri
-	}
-
 	return res, nil
 }

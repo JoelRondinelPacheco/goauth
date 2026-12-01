@@ -1,9 +1,6 @@
 package grants
 
 import (
-	"strconv"
-	"time"
-
 	"goauth/auth"
 	"goauth/authgrant"
 	"goauth/oauth2"
@@ -13,7 +10,13 @@ type ImplicitAuthorizationGrant struct {
 	Tokens TokenIssuer
 }
 
-func (h *ImplicitAuthorizationGrant) HandleAuthorizationType(request authgrant.Request) (authgrant.AuthorizationResult, error) {
+func (h *ImplicitAuthorizationGrant) HandleAuthorizationType(request authgrant.Request) (authgrant.AuthorizationResult, *oauth2.ProtocolError) {
+	if request == nil {
+		return authgrant.AuthorizationResult{}, oauth2.ErrorDescription(oauth2.ErrorInvalidRequest, "missing authorization request")
+	}
+	if h.Tokens == nil {
+		return authgrant.AuthorizationResult{}, oauth2.ErrorDescription(oauth2.ErrorServerError, "grant dependencies are not configured")
+	}
 	token, err := h.Tokens.Issue(request, false)
 	if err != nil {
 		return authgrant.AuthorizationResult{}, err
@@ -35,9 +38,7 @@ func (h *ImplicitAuthorizationGrant) HandleAuthorizationType(request authgrant.R
 	if protocolErr != nil {
 		return authgrant.AuthorizationResult{}, protocolErr
 	}
-	result := response.ToResult()
-	result.Parameters.Set("expires_in", strconv.FormatInt(int64(token.ExpiresIn()/time.Second), 10))
-	return result, nil
+	return response.ToResult(), nil
 }
 
 var _ auth.AuthorizationTypeHandler = (*ImplicitAuthorizationGrant)(nil)

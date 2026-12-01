@@ -1,7 +1,6 @@
 package oauth2
 
 import (
-	"fmt"
 	"net/url"
 	"regexp"
 	"strings"
@@ -19,53 +18,90 @@ func (v Values) Get(key string) string {
 }
 
 // https://www.rfc-editor.org/info/rfc6749/#section-3.1.2
-func ValidateRedirectURI(uri url.URL) (err *ProtocolError) {
-	err.Code = ErrorInvalidRequest
+func ValidateRedirectURI(uri url.URL) *ProtocolError {
 	if !uri.IsAbs() {
-		err.Description = "redirect URI must be absolute"
-		return
+		return ErrorDescription(ErrorInvalidRequest, "redirect URI must be absolute")
 	}
-
 	if uri.Fragment != "" || uri.RawFragment != "" {
-		err.Description = "redirect URI must not contain a fragment component"
-		return
+		return ErrorDescription(ErrorInvalidRequest, "redirect URI must not contain a fragment component")
 	}
-
-	if _, parseErr := url.ParseQuery(uri.RawQuery); err != nil {
-		err.Description = fmt.Errorf("invalid redirect URI query component: %w", parseErr).Error()
-		return
+	if _, err := url.Parse(uri.String()); err != nil {
+		return ErrorDescription(ErrorInvalidRequest, "invalid redirect URI")
 	}
-
-	return nil
+	if (uri.Scheme == "https" || uri.Scheme == "http") && (uri.Hostname() == "" || uri.Opaque != "") {
+		return ErrorDescription(ErrorInvalidRequest, "HTTP redirect URI must have a host")
+	}
+	if _, err := url.ParseQuery(uri.RawQuery); err != nil {
+		return ErrorDescription(ErrorInvalidRequest, "invalid redirect URI query component")
+	}
+	return ValidateUTF8Strings(uri.String())
 }
 
-func SingleValues(values url.Values, names ...string) error {
+func SingleValues(values url.Values, names ...string) *ProtocolError {
+	return SingleValuesMap(values, names...)
+}
+
+func SingleValuesMap(values map[string][]string, names ...string) *ProtocolError {
 	for _, name := range names {
 		if len(values[name]) > 1 {
-			return fmt.Errorf("duplicate parameter %s", name)
+			return ErrorDescription(ErrorInvalidRequest, "duplicate parameter "+name)
 		}
 	}
 	return nil
 }
 
-func SingleValuesMap(values map[string][]string, names ...string) error {
-	for _, name := range names {
-		if len(values[name]) > 1 {
-			return fmt.Errorf("duplicate parameter %s", name)
-		}
+func ParseRedirectURI(value string) (url.URL, *ProtocolError) {
+	if err := ValidateUTF8Strings(value); err != nil {
+		return url.URL{}, err
 	}
-	return nil
+	if strings.Contains(value, "#") {
+		return url.URL{}, ErrorDescription(ErrorInvalidRequest, "redirect URI must not contain a fragment component")
+	}
+	uri, err := url.Parse(value)
+	if err != nil {
+		return url.URL{}, ErrorDescription(ErrorInvalidRequest, "invalid redirect URI")
+	}
+	if err := ValidateRedirectURI(*uri); err != nil {
+		return url.URL{}, err
+	}
+	return *uri, nil
 }
 
-func ParseRedirectURI(value string) (url.URL, error) {
-	u, err := url.Parse(value)
+func ParseHTTPURI(value string) (url.URL, *ProtocolError) {
+	uri, err := url.Parse(value)
+	if err != nil || uri.Hostname() == "" || uri.Opaque != "" ||
+		(uri.Scheme != "http" && uri.Scheme != "https") || uri.User != nil {
+		return url.URL{}, ErrorDescription(ErrorInvalidRequest, "expected an absolute HTTP or HTTPS URL without user information")
+	}
+	if err := ValidateUTF8Strings(value); err != nil {
+		return url.URL{}, err
+	}
+	if _, err := url.QueryUnescape(uri.RawQuery); err != nil {
+		return url.URL{}, ErrorDescription(ErrorInvalidRequest, "invalid URL query component")
+	}
+	return *uri, nil
+}
+
+func ParseEndpointURI(value string) (url.URL, *ProtocolError) {
+	uri, err := ParseHTTPURI(value)
 	if err != nil {
 		return url.URL{}, err
 	}
-	if err := ValidateRedirectURI(*u); err != nil {
+	if uri.Scheme != "https" || strings.Contains(value, "#") {
+		return url.URL{}, ErrorDescription(ErrorInvalidRequest, "endpoint URL must use HTTPS and have no fragment")
+	}
+	return uri, nil
+}
+
+func ParseIssuerURI(value string) (url.URL, *ProtocolError) {
+	uri, err := ParseEndpointURI(value)
+	if err != nil {
 		return url.URL{}, err
 	}
-	return *u, nil
+	if uri.RawQuery != "" || uri.ForceQuery {
+		return url.URL{}, ErrorDescription(ErrorInvalidRequest, "issuer URL must not contain a query")
+	}
+	return uri, nil
 }
 
 var ScopePattern = regexp.MustCompile(`^[\x21\x23-\x5B\x5D-\x7E]+$`)
@@ -95,8 +131,7 @@ func ValidateScopes(scopes []string) (err *ProtocolError) {
 }
 
 func ValidateUTF8Strings(values ...string) (err *ProtocolError) {
-	err.Code = ErrorInvalidRequest
-	err.Description = "values must be UTF-8"
+	err = ErrorDescription(ErrorInvalidRequest, "values must be UTF-8")
 	for _, value := range values {
 		if !utf8.ValidString(value) {
 			return err

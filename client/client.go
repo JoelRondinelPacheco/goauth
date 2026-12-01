@@ -2,8 +2,6 @@ package client
 
 import (
 	"encoding/json"
-	"errors"
-	"fmt"
 	"io"
 	"net/url"
 	"slices"
@@ -61,29 +59,38 @@ func (r *Registration) ApplyDefaults() {
 }
 
 // Auth servers should perform specific validations
-func (r *Registration) Validate() error {
-	if err := ValidateGrantAndResponseTypes(
-		r.GrantTypes,
-		r.ResponseTypes,
-	); err != nil {
-		return err
-	}
-
-	if err := ValidateRequiredRedirectURIs(
-		r.GrantTypes,
-		r.RedirectURIs,
-	); err != nil {
-		return err
-	}
-
-	if err := ValidateJwks(r.JwksURI, r.Jwks); err != nil {
-		return err
-	}
-
-	return nil
+func (r *Registration) Validate() *oauth2.ProtocolError {
+	return r.Metadata.Validate()
 }
 
-func ParseMetadata(raw ClientMetadata) (res Metadata, err error) {
+func (m Metadata) Validate() *oauth2.ProtocolError {
+	if err := ValidateGrantAndResponseTypes(m.GrantTypes, m.ResponseTypes); err != nil {
+		return err
+	}
+	if err := ValidateRequiredRedirectURIs(m.GrantTypes, m.RedirectURIs); err != nil {
+		return err
+	}
+	for _, uri := range m.RedirectURIs {
+		if err := oauth2.ValidateRedirectURI(uri); err != nil {
+			err.Code = string(oauth2.InvalidRedirectURI)
+			return err
+		}
+	}
+	for _, uri := range []url.URL{m.ClientURI, m.LogoURI, m.TosURI, m.PolicyURI, m.JwksURI} {
+		if uri.String() == "" {
+			continue
+		}
+		if _, err := oauth2.ParseHTTPURI(uri.String()); err != nil {
+			return NewClientRegistrationError(oauth2.InvalidClientMetadata, "invalid metadata URL")
+		}
+	}
+	if _, err := oauth2.DecodeScope(m.Scope); err != nil {
+		return NewClientRegistrationError(oauth2.InvalidClientMetadata, "invalid scope")
+	}
+	return ValidateJwks(m.JwksURI, m.Jwks)
+}
+
+func ParseMetadata(raw ClientMetadata) (res Metadata, err *oauth2.ProtocolError) {
 	res.TokenEndpointAuthMethod = raw.TokenEndpointAuthMethod
 	res.GrantTypes = raw.GrantTypes
 	res.ResponseTypes = raw.ResponseTypes
@@ -94,78 +101,62 @@ func ParseMetadata(raw ClientMetadata) (res Metadata, err error) {
 	res.SoftwareID = raw.SoftwareID
 	res.SoftwareVersion = raw.SoftwareVersion
 
-	var redirectURI *url.URL
-
 	if raw.RedirectURIs != nil {
 		res.RedirectURIs = make([]url.URL, 0, len(raw.RedirectURIs))
 	}
-
-	for _, rawURI := range raw.RedirectURIs {
-		if redirectURI, err = url.Parse(rawURI); err != nil {
-			return res, fmt.Errorf("invalid redirect URI: %w", err)
+	for _, value := range raw.RedirectURIs {
+		uri, err := oauth2.ParseRedirectURI(value)
+		if err != nil {
+			err.Code = string(oauth2.InvalidRedirectURI)
+			return Metadata{}, err
 		}
-
-		if err = oauth2.ValidateRedirectURI(*redirectURI); err != nil {
-			return
-		}
-
-		res.RedirectURIs = append(res.RedirectURIs, *redirectURI)
+		res.RedirectURIs = append(res.RedirectURIs, uri)
 	}
-
-	var uri *url.URL
-
-	if raw.ClientURI != "" {
-		if uri, err = url.Parse(raw.ClientURI); err != nil {
-			return res, fmt.Errorf("invalid client_uri: %w", err)
+	for _, field := range []struct {
+		name   string
+		value  string
+		target *url.URL
+	}{
+		{"client_uri", raw.ClientURI, &res.ClientURI},
+		{"logo_uri", raw.LogoURI, &res.LogoURI},
+		{"tos_uri", raw.TosURI, &res.TosURI},
+		{"policy_uri", raw.PolicyURI, &res.PolicyURI},
+		{"jwks_uri", raw.JwksURI, &res.JwksURI},
+	} {
+		if field.value == "" {
+			continue
 		}
-		res.ClientURI = *uri
-	}
-
-	if raw.LogoURI != "" {
-		if uri, err = url.Parse(raw.LogoURI); err != nil {
-			return res, fmt.Errorf("invalid logo_uri: %w", err)
+		uri, err := oauth2.ParseHTTPURI(field.value)
+		if err != nil {
+			return Metadata{}, NewClientRegistrationError(oauth2.InvalidClientMetadata, "invalid "+field.name)
 		}
-		res.LogoURI = *uri
+		*field.target = uri
 	}
-
-	if raw.TosURI != "" {
-		if uri, err = url.Parse(raw.TosURI); err != nil {
-			return res, fmt.Errorf("invalid tos_uri: %w", err)
-		}
-		res.TosURI = *uri
-	}
-
-	if raw.PolicyURI != "" {
-		if uri, err = url.Parse(raw.PolicyURI); err != nil {
-			return res, fmt.Errorf("invalid policy_uri: %w", err)
-		}
-		res.PolicyURI = *uri
-	}
-
-	if raw.JwksURI != "" {
-		if uri, err = url.Parse(raw.JwksURI); err != nil {
-			return res, fmt.Errorf("invalid jwks_uri: %w", err)
-		}
-		res.JwksURI = *uri
-	}
-
 	return res, nil
 }
 
-func NewRegistration(body io.Reader) (res Registration, err error) {
+func NewRegistration(body io.Reader) (Registration, *oauth2.ProtocolError) {
+	var data json.RawMessage
+	decoder := json.NewDecoder(body)
+	if err := decoder.Decode(&data); err != nil {
+		return Registration{}, NewClientRegistrationError(oauth2.InvalidClientMetadata, "invalid registration JSON")
+	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(data, &fields); err != nil || fields == nil {
+		return Registration{}, NewClientRegistrationError(oauth2.InvalidClientMetadata, "expected JSON object")
+	}
+	if err := decoder.Decode(new(json.RawMessage)); err != io.EOF {
+		return Registration{}, NewClientRegistrationError(oauth2.InvalidClientMetadata, "expected a single JSON object")
+	}
 	var req ClientRegistrationRequest
-
-	if err = json.NewDecoder(body).Decode(&req); err != nil {
-		return
+	if err := json.Unmarshal(data, &req); err != nil {
+		return Registration{}, NewClientRegistrationError(oauth2.InvalidClientMetadata, "invalid registration metadata")
 	}
-
-	if res.Metadata, err = ParseMetadata(req.ClientMetadata); err != nil {
-		return
+	metadata, err := ParseMetadata(req.ClientMetadata)
+	if err != nil {
+		return Registration{}, err
 	}
-
-	res.SoftwareStatement = req.SoftwareStatement
-
-	return res, nil
+	return Registration{Metadata: metadata, SoftwareStatement: req.SoftwareStatement}, nil
 }
 
 func (m Metadata) ToDTO() ClientMetadata {
@@ -229,13 +220,13 @@ func (c Registered) ToRegistrationResponseDTO(
 func ValidateRequiredRedirectURIs(
 	grantTypes []string,
 	redirectURIs []url.URL,
-) error {
+) *oauth2.ProtocolError {
 	requiresRedirection :=
 		slices.Contains(grantTypes, string(oauth2.GrantTypeAuthorizationCode)) ||
 			slices.Contains(grantTypes, string(oauth2.GrantTypeImplicit))
 
 	if requiresRedirection && len(redirectURIs) == 0 {
-		return errors.New(
+		return NewClientRegistrationError(oauth2.InvalidClientMetadata,
 			"redirect_uris is required for redirect-based grant types",
 		)
 	}

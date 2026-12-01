@@ -7,10 +7,10 @@ import (
 )
 
 type Generator interface {
-	Generate() (string, error)
+	Generate() (string, *oauth2.ProtocolError)
 }
 
 type Store interface {
-	Save(code oauth2.AuthorizationCode) error
-	ValidateAndConsume(request authgrant.CodeTokenRequest, identity client.Identity) (oauth2.AuthorizationCode, error)
+	Save(code oauth2.AuthorizationCode) *oauth2.ProtocolError
+	ValidateAndConsume(request authgrant.CodeTokenRequest, identity client.Identity) (oauth2.AuthorizationCode, *oauth2.ProtocolError)
 }

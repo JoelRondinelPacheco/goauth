@@ -8,7 +8,7 @@ import (
 )
 
 type Store interface {
-	FindByID(ctx context.Context, clientID string) (Registered, error)
+	FindByID(ctx context.Context, clientID string) (Registered, *oauth2.ProtocolError)
 }
 
 type AuthenticationRequest struct {
@@ -21,7 +21,7 @@ type Authenticator interface {
 		ctx context.Context,
 		request AuthenticationRequest,
 		client Registered,
-	) error
+	) *oauth2.ProtocolError
 }
 
 type AuthenticationService struct {
@@ -38,6 +38,7 @@ type Identity struct {
 func (s *AuthenticationService) Authenticate(
 	ctx context.Context,
 	request AuthenticationRequest,
-) (identity Identity, err error) {
+) (identity Identity, err *oauth2.ProtocolError) {
+	err = oauth2.ErrorDescription(oauth2.ErrorServerError, "client authentication is not implemented")
 	return
 }
